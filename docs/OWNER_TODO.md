@@ -111,6 +111,22 @@ _No owner actions required for Phase 0._
 - [ ] Supply strong random production secrets (`>= 32` chars) for `CUSTOMER_SESSION_HMAC_SECRET` and `TRACKING_TOKEN_HMAC_SECRET`, and set the canonical HTTPS `STOREFRONT_URL` (e.g. `https://<storefront-domain>`). Note that Next.js proxies `/api/auth/*`, `/api/account/*`, `/api/track/*`, `/api/checkout`, and `/api/orders/pickup-code/reissue` same-origin so `__Host-pressedoils_session` stays `HttpOnly; Secure; SameSite=Lax; Path=/` with no `Domain` attribute.
 - [ ] Configure Cloudflare Turnstile keys (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) before launch so `/track` repeated-failure CAPTCHA protection and OTP SMS pumping gates work under live traffic.
 
+### Admin App, 2FA, Uploads & Inventory Launch Readiness (Phase 9 LAUNCH BLOCKERS)
+
+- [ ] **Complete First Owner Onboarding (`/setup` + TOTP 2FA + Recovery Codes)**:
+  - After deploying and running `pnpm --filter @pressedoils/api bootstrap:prod`, run `pnpm --filter @pressedoils/api admin:invite --email <owner-email> --role OWNER` on the server terminal. Copy the printed one-time `/setup#token=...` URL (expires in 24h), complete password + Authenticator app (TOTP) setup, and **store all 10 single-use recovery codes in your offline password manager**.
+  - `ENABLE_TEMP_ADMIN_API` and `ADMIN_TEMP_SECRET` are strictly blocked in production; all admin endpoints require authenticated `__Host-pressedoils_admin_session` + RBAC + 2FA step-up where applicable.
+- [ ] **Configure Production Secrets & Optional IP Allowlist**:
+  - Generate strong `>= 32`-char secrets for `ADMIN_SESSION_HMAC_SECRET`, `ADMIN_INVITE_HMAC_SECRET`, and `ADMIN_TOTP_ENCRYPTION_KEY` (32-byte key / passphrase), plus canonical HTTPS `ADMIN_ORIGIN`.
+  - Optionally set `ADMIN_IP_ALLOWLIST` (comma-separated IPs/CIDRs such as your office/VPN static IP) to restrict `/api/admin/*` network access at the API edge.
+- [ ] **Provision S3 / Cloudflare R2 Bucket & Separate Cookie-less Asset CDN Domain (`UPLOAD_STORAGE_DRIVER=s3`)**:
+  - `UPLOAD_STORAGE_DRIVER=local` is blocked in production. Configure `UPLOAD_S3_BUCKET`, `UPLOAD_S3_ENDPOINT`, `UPLOAD_S3_REGION`, `UPLOAD_S3_ACCESS_KEY_ID`, `UPLOAD_S3_SECRET_ACCESS_KEY`, and a separate cookie-less `ASSET_CDN_ORIGIN` (e.g. `https://cdn.<your-domain>`).
+  - Restrict the IAM/R2 upload credential so presigned uploads can ONLY write to the private `quarantine/` prefix, disable public bucket listing, configure CORS on the bucket exclusively for `ADMIN_ORIGIN`, and configure your CDN/object origin to serve `/public/pdfs/*` with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox` (plus `Content-Disposition: inline`).
+- [ ] **Replace All Six Placeholder Products From the Admin UI**:
+  - Log into `apps/admin`, upload real product photography (WebP/JPEG/PNG — EXIF/GPS is automatically stripped and resized to `800w` and `1600w` variants) and real lab report PDFs for each batch, create & publish live batches, verify variants & pricing (`is_placeholder = false`), and activate the products so `SampleDataBanner` disappears and `check-no-placeholders` passes cleanly.
+- [ ] **Harden PostgreSQL Runtime Role for `audit_logs` (Defense in Depth)**:
+  - Migration `20261129100000_phase9_admin_2fa_uploads_audit` enforces append-only `audit_logs` via a PostgreSQL `BEFORE UPDATE OR DELETE` trigger (`audit_logs_append_only_trigger`). Before launch, additionally run `REVOKE UPDATE, DELETE ON audit_logs FROM <app_db_role>;` using a separate superuser/migration role so the runtime API role lacks privilege to modify or drop the trigger.
+
 ---
 
 _This file is updated automatically at the end of each phase. Add items freely._

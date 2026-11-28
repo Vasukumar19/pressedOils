@@ -48,7 +48,6 @@ describe('Phase 6 Webhooks, Reconciliation, Concurrency & Admin Order Lifecycle 
     await prisma.customerSession.deleteMany()
     await prisma.phoneSuppression.deleteMany()
     await prisma.refund.deleteMany()
-    await prisma.auditLog.deleteMany()
     await prisma.orderEvent.deleteMany()
     await prisma.reservation.deleteMany()
     await prisma.stockMovement.deleteMany({ where: { order_id: { not: null } } })

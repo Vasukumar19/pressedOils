@@ -1,7 +1,7 @@
 # Operations Runbook — [YOUR BRAND]
 
 > Living operations reference updated as infrastructure is added across phases.
-> Last updated: Phase 8
+> Last updated: Phase 9 — Admin App (2FA/RBAC/Step-Up), Quarantined Uploads, Inventory & Append-Only Audit Logs
 
 ---
 
@@ -45,6 +45,24 @@
   - `sched-reconcile-aging-30m` (`*/30 * * * *`): Reconciles `PENDING_PAYMENT` orders aged `1h–24h` and expires abandoned uncaptured/unauthorized orders `> 24h`.
   - `sched-provider-health-30m` (`*/30 * * * *`): Checks Resend API & MSG91 balance (`SMS_LOW_BALANCE_THRESHOLD`) + BullMQ failed job backlog, firing grouped critical alerts cleanly.
   - `sched-dpdp-retention-daily` (`30 2 * * *` / `0 3 * * *` UTC): Scrubs `address_snapshot` PII on `dpdp_restricted = true` closed orders past `dpdp_retention_config.retentionDays` (`2920` days default) without deleting immutable ledger rows.
+  - `sched-orphan-uploads-daily` (`45 3 * * *` UTC): `cleanupOrphanedUploads()` prunes stale `QUARANTINED`/`FAILED` objects (`> 24h`) and unreferenced promoted assets (`> 72h`, unlinked from `product_images` and `batches.lab_report_url`) from object storage and `upload_assets`.
+
+## Admin Auth, Quarantined Uploads, Inventory & Audit Logs (Phase 9)
+
+- **Onboarding & recovery CLIs (server terminal only)**:
+  - `pnpm --filter @pressedoils/api admin:invite --email <email> --role OWNER|STAFF`: Issues a single-use HMAC-hashed invite (`24h` expiry for first `OWNER`, `48h` for `STAFF`) and prints `/setup#token=...` **once to stdout** (never logged). Both `/setup` and `/api/admin/auth/setup/*` return an identical plain `404` for missing, wrong, used, or expired tokens, exchange tokens over `POST`, and set `Referrer-Policy: no-referrer`.
+  - `pnpm --filter @pressedoils/api admin:reset --email <owner-email> --confirm-owner-reset`: Emergency break-glass recovery if the Owner loses both password and 2FA + backup codes. Clears password, TOTP secret, backup codes, lockout state, revokes all `admin_sessions`, and prints a fresh `24h` `/setup#token=...` once to stdout.
+  - `OWNER` can reset a `STAFF` member's TOTP 2FA in Admin -> Settings (`POST /api/admin/admins/:id/reset-2fa`) and revoke any active `admin_sessions` row.
+- **Sessions, TOTP 2FA & step-up**:
+  - Cookie `__Host-pressedoils_admin_session` (`HttpOnly; Secure; SameSite=Strict; Path=/`) is proxied same-origin by `apps/admin` (`/api/admin-proxy/*`) with zero CORS credentials, `X-Robots-Tag: noindex, nofollow`, and strict CSP.
+  - Sliding idle timeout: `ADMIN_SESSION_IDLE_HOURS` (default `4h`), capped at `ADMIN_SESSION_MAX_HOURS` (default `12h`). Sensitive `OWNER` routes (cancel, refund, settings, admin/session/2FA management, customer DPDP/CSV export) enforce a fresh TOTP step-up window (`ADMIN_STEP_UP_MINUTES`, default `10m`) via `POST /api/admin/auth/step-up`.
+  - `POST /api/admin/auth/login` returns a uniform `401` across unknown emails, wrong passwords, bad TOTP codes, and inactive accounts, enforces TOTP step replay protection (`totp_last_used_step`), locks out for 15 minutes at 5 failed attempts (`admin-login-lockout` alert), and fires `admin-new-device` alerts when an unrecognized `(IP, User-Agent)` logs in.
+- **Network & quarantined uploads**:
+  - Optional `ADMIN_IP_ALLOWLIST` (validated IPv4/IPv6 + CIDR list at boot) restricts all `/api/admin/*` traffic using `getRealClientIp(req, TRUST_PROXY)`.
+  - Uploads always follow `POST /api/admin/uploads/presign` -> upload to private `quarantine/...` -> `POST /api/admin/uploads/:id/finalise`. Finalisation verifies byte length + magic numbers (JPEG, PNG, WebP, `%PDF-`; rejects disguised HTML/SVG), strips EXIF/GPS/XMP via `sharp`, writes responsive `800w`/`1600w`/original WebP or sanitized PDF under immutable SHA-256 hash keys, and serves PDFs from separate cookie-less `ASSET_CDN_ORIGIN` with `X-Content-Type-Options: nosniff` + `Content-Security-Policy: sandbox`.
+- **Append-only `audit_logs` & alert keys**:
+  - `audit_logs_append_only_trigger` raises a PostgreSQL exception on any `UPDATE` or `DELETE` against `audit_logs`. In production, also grant only `SELECT, INSERT` on `audit_logs` to the runtime DB role (`REVOKE UPDATE, DELETE ON audit_logs FROM <app_db_role>;`).
+  - Phase 9 alert keys: `admin-login-lockout`, `admin-new-device`, `staff-cancel-request`, `stock-adjust-review`.
 
 ## Customer Accounts, Track Order & DPDP Self-Service (Phase 8)
 

@@ -156,6 +156,17 @@ describe('validateEnv', () => {
       CUSTOMER_SESSION_HMAC_SECRET: 'prod-customer-session-secret-12345',
       TRACKING_TOKEN_HMAC_SECRET: 'prod-tracking-token-secret-123456',
       STOREFRONT_URL: 'https://pressedoils.example.com',
+      ADMIN_ORIGIN: 'https://admin.pressedoils.example.com',
+      ADMIN_SESSION_HMAC_SECRET: 'prod-admin-session-secret-12345678',
+      ADMIN_TOTP_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      ADMIN_INVITE_HMAC_SECRET: 'prod-admin-invite-secret-12345678',
+      UPLOAD_STORAGE_PROVIDER: 's3',
+      S3_BUCKET: 'pressedoils-prod-media',
+      S3_REGION: 'auto',
+      S3_ACCESS_KEY_ID: 'r2-access-key',
+      S3_SECRET_ACCESS_KEY: 'r2-secret-key',
+      ASSET_CDN_ORIGIN: 'https://assets.example.com',
+      CDN_ALLOWED_HOSTS: 'assets.example.com',
       PAYMENT_GATEWAY: 'razorpay',
       RAZORPAY_KEY_ID: 'rzp_live_123',
       RAZORPAY_KEY_SECRET: 'rzp_secret_123',
@@ -248,5 +259,35 @@ describe('validateEnv', () => {
     expect(validProd.EMAIL_PROVIDER).toBe('resend')
     expect(validProd.OWNER_ALERT_EMAIL).toEqual(['owner@example.com', 'ops@example.com'])
     expect(validProd.OWNER_ALERT_PHONE).toEqual(['+919876543210', '+919876543211'])
+
+    // Phase 9 production safety: reject invalid ADMIN_IP_ALLOWLIST CIDRs, local uploads,
+    // missing ADMIN_* secrets, or ASSET_CDN_ORIGIN sharing origin with admin/storefront
+    expect(() =>
+      validateEnv({
+        ...FULL_PROD_BASE_ENV,
+        ADMIN_IP_ALLOWLIST: 'not-a-cidr/99',
+      }),
+    ).toThrow()
+
+    expect(() =>
+      validateEnv({
+        ...FULL_PROD_BASE_ENV,
+        UPLOAD_STORAGE_PROVIDER: 'local',
+      }),
+    ).toThrow()
+
+    expect(() =>
+      validateEnv({
+        ...FULL_PROD_BASE_ENV,
+        ASSET_CDN_ORIGIN: 'https://admin.pressedoils.example.com',
+        CDN_ALLOWED_HOSTS: 'admin.pressedoils.example.com',
+      }),
+    ).toThrow()
+
+    const withValidAllowlist = validateEnv({
+      ...FULL_PROD_BASE_ENV,
+      ADMIN_IP_ALLOWLIST: '203.0.113.0/24, 198.51.100.7',
+    })
+    expect(withValidAllowlist.ADMIN_IP_ALLOWLIST).toEqual(['203.0.113.0/24', '198.51.100.7'])
   })
 })

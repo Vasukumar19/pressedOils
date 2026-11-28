@@ -26,7 +26,6 @@ async function cleanDatabase() {
   await prisma.customerSession.deleteMany()
   await prisma.phoneSuppression.deleteMany()
   await prisma.refund.deleteMany()
-  await prisma.auditLog.deleteMany()
   await prisma.orderEvent.deleteMany()
   await prisma.reservation.deleteMany()
   await prisma.stockMovement.deleteMany()
@@ -43,7 +42,11 @@ async function cleanDatabase() {
   await prisma.pickupLocation.deleteMany()
   await prisma.serviceablePincode.deleteMany()
   await prisma.setting.deleteMany()
-  await prisma.admin.deleteMany()
+  await prisma.adminSession.deleteMany()
+  await prisma.adminInvite.deleteMany()
+  await prisma.adminBackupCode.deleteMany()
+  await prisma.uploadAsset.deleteMany()
+  await prisma.admin.deleteMany({ where: { audit_logs: { none: {} } } })
 }
 
 describe('PostgreSQL schema, constraints, and seeds (integration)', () => {
@@ -305,6 +308,23 @@ describe('PostgreSQL schema, constraints, and seeds (integration)', () => {
     ).rejects.toThrow()
 
     await prisma.customer.delete({ where: { id: customer.id } })
+
+    // audit_logs append-only trigger blocks UPDATE and DELETE
+    const auditRow = await prisma.auditLog.create({
+      data: {
+        admin_id: null,
+        action: 'TEST_IMMUTABLE_AUDIT',
+        entity: 'ConstraintTest',
+        entity_id: 'constraint-check-01',
+        after: { ok: true },
+      },
+    })
+    await expect(
+      prisma.$executeRaw`UPDATE audit_logs SET action = 'TAMPERED' WHERE id = ${auditRow.id}`,
+    ).rejects.toThrow(/append-only/i)
+    await expect(
+      prisma.$executeRaw`DELETE FROM audit_logs WHERE id = ${auditRow.id}`,
+    ).rejects.toThrow(/append-only/i)
   })
 
   it('check:no-placeholders fails when active seeded placeholder products exist, and passes when clean', async () => {

@@ -70,7 +70,6 @@ describe('Phase 7 Notifications, OTP Gate, Pickup Rotation & Owner Alerts (integ
     await prisma.customerSession.deleteMany()
     await prisma.phoneSuppression.deleteMany()
     await prisma.refund.deleteMany()
-    await prisma.auditLog.deleteMany()
     await prisma.orderEvent.deleteMany()
     await prisma.reservation.deleteMany()
     await prisma.stockMovement.deleteMany({ where: { order_id: { not: null } } })
@@ -253,7 +252,9 @@ describe('Phase 7 Notifications, OTP Gate, Pickup Rotation & Owner Alerts (integ
     vi.restoreAllMocks()
     await cleanAllState()
     await resetRedisAndMocks()
-    await prisma.admin.deleteMany({ where: { email: ADMIN_EMAIL } })
+    await prisma.admin.deleteMany({
+      where: { email: ADMIN_EMAIL, audit_logs: { none: {} } },
+    })
     await app.close()
   })
 

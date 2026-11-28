@@ -82,7 +82,6 @@ describe('Phase 8 Track Order, Unified Mobile OTP Accounts & DPDP Self-Service (
     await prisma.phoneVerificationToken.deleteMany()
     await prisma.customerSession.deleteMany()
     await prisma.refund.deleteMany()
-    await prisma.auditLog.deleteMany()
     await prisma.orderEvent.deleteMany()
     await prisma.reservation.deleteMany()
     await prisma.stockMovement.deleteMany({ where: { order_id: { not: null } } })
