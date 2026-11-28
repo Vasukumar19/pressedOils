@@ -83,33 +83,16 @@
     "/api/admin/settings": {
       "patch": {
         "operationId": "AdminSettingsController_updateSettings",
-        "parameters": [
-          {
-            "name": "x-admin-email",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "Updated public settings snapshot (audit logged)"
           },
           "403": {
-            "description": "Forbidden: disabled in production, invalid secret, or non-OWNER admin"
+            "description": "Forbidden: requires OWNER permission + fresh 2FA step-up"
           }
         },
-        "summary": "Owner-only dev/staging settings switch (disabled in production until Phase 9 Admin 2FA)",
+        "summary": "OWNER-only (step-up): Update store settings (shipping, COD, pickup, tax display, legal approval, DPDP)",
         "tags": ["admin-settings"]
       }
     },
@@ -808,33 +791,14 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-admin-email",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
           "200": {
             "description": "Order confirmed cleanly"
-          },
-          "403": {
-            "description": "Disabled in production or invalid admin credentials"
           }
         },
-        "summary": "Temporary admin endpoint to transition a PAID or COD_PENDING order to CONFIRMED (disabled in prod)",
+        "summary": "Transition a PAID or COD_PENDING order to CONFIRMED",
         "tags": ["admin-orders"]
       }
     },
@@ -849,22 +813,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-admin-email",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -875,7 +823,7 @@
             "description": "Order already cancelled; double-restock prevented"
           }
         },
-        "summary": "Cancel an unshipped order, restore stock ONCE, write AuditLog, and initiate refund if paid (disabled in prod)",
+        "summary": "OWNER-only (step-up): Cancel an unshipped order, restore stock ONCE, write AuditLog, and initiate refund",
         "tags": ["admin-orders"]
       }
     },
@@ -898,22 +846,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-admin-email",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -921,7 +853,7 @@
             "description": "Refund initiated (or idempotent replay)"
           }
         },
-        "summary": "Initiate a full or partial Razorpay refund with Idempotency-Key; finalized by refund.processed webhook (disabled in prod)",
+        "summary": "OWNER-only (step-up): Initiate full or partial Razorpay refund with Idempotency-Key",
         "tags": ["admin-orders"]
       }
     },
@@ -936,22 +868,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-admin-email",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -959,7 +875,7 @@
             "description": "Return stock inspection recorded cleanly"
           }
         },
-        "summary": "Record inspected physical return stock (sealed restock vs damaged write-off) on post-shipment orders (disabled in prod)",
+        "summary": "Record inspected physical return stock (sealed restock vs damaged write-off) on post-shipment orders",
         "tags": ["admin-orders"]
       }
     },
@@ -974,22 +890,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-admin-email",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -997,7 +897,7 @@
             "description": ""
           }
         },
-        "summary": "Transition CONFIRMED order to PACKED and notify customer (disabled in prod)",
+        "summary": "Transition CONFIRMED order to PACKED and notify customer",
         "tags": ["admin-orders"]
       }
     },
@@ -1012,22 +912,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-admin-email",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -1035,7 +919,7 @@
             "description": ""
           }
         },
-        "summary": "Transition PACKED delivery order to SHIPPED with tracking URL (disabled in prod)",
+        "summary": "Transition PACKED delivery order to SHIPPED with tracking URL",
         "tags": ["admin-orders"]
       }
     },
@@ -1050,22 +934,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-admin-email",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -1073,7 +941,7 @@
             "description": ""
           }
         },
-        "summary": "Transition PACKED pickup order to READY_FOR_PICKUP, generate fresh 6-digit pickup code, and send SMS/email (disabled in prod)",
+        "summary": "Transition PACKED pickup order to READY_FOR_PICKUP, generate 6-digit pickup code, and send SMS/email",
         "tags": ["admin-orders"]
       }
     },
@@ -1088,22 +956,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "x-admin-email",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -1111,7 +963,7 @@
             "description": ""
           }
         },
-        "summary": "Transition SHIPPED order to DELIVERED and notify customer (disabled in prod)",
+        "summary": "Transition SHIPPED order to DELIVERED and notify customer",
         "tags": ["admin-orders"]
       }
     },
@@ -1126,19 +978,155 @@
             "schema": {
               "type": "string"
             }
-          },
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Complete store pickup (verifies 6-digit code or order number + photo ID fallback) and notify customer",
+        "tags": ["admin-orders"]
+      }
+    },
+    "/api/admin/alerts/test": {
+      "post": {
+        "operationId": "AdminAlertsController_sendTestAlert",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Test alert dispatched across configured channels"
+          }
+        },
+        "summary": "OWNER-only: Send a staging test alert across logs, Sentry, external uptime webhook, owner email, and SMS",
+        "tags": ["admin-orders"]
+      }
+    },
+    "/api/admin/auth/setup/verify": {
+      "post": {
+        "operationId": "AdminAuthController_verifySetup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Verify admin onboarding token via POST (uniform 404 on invalid/expired/used)",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/auth/setup/begin": {
+      "post": {
+        "operationId": "AdminAuthController_beginSetup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Set Argon2id password and provision TOTP secret for verification",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/auth/setup/complete": {
+      "post": {
+        "operationId": "AdminAuthController_completeSetup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Confirm TOTP code, activate admin 2FA, and return one-time recovery codes",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/auth/login": {
+      "post": {
+        "operationId": "AdminAuthController_login",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Admin password + TOTP/backup-code login returning __Host- SameSite=Strict cookie",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/auth/logout": {
+      "post": {
+        "operationId": "AdminAuthController_logout",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Sign out current admin session and clear __Host- admin cookie",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/auth/me": {
+      "get": {
+        "operationId": "AdminAuthController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Return active admin profile, role, and granted permission set",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/auth/step-up": {
+      "post": {
+        "operationId": "AdminAuthController_stepUp",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Verify fresh TOTP/backup code for 10m step-up window on sensitive OWNER actions",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/admins": {
+      "get": {
+        "operationId": "AdminAuthController_listAdmins",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: List admin accounts and 2FA/lockout state",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/admins/invite": {
+      "post": {
+        "operationId": "AdminAuthController_inviteStaff",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only (step-up): Invite a new STAFF admin with single-use setup token",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/admins/{id}/reset-2fa": {
+      "post": {
+        "operationId": "AdminAuthController_resetStaff2fa",
+        "parameters": [
           {
-            "name": "x-admin-email",
-            "in": "header",
+            "name": "id",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
+            "in": "path",
             "schema": {
               "type": "string"
             }
@@ -1149,26 +1137,18 @@
             "description": ""
           }
         },
-        "summary": "Complete store pickup (verifies 6-digit code or order number + photo ID fallback) and notify customer (disabled in prod)",
-        "tags": ["admin-orders"]
+        "summary": "OWNER-only (step-up): Reset a STAFF admin password & TOTP 2FA",
+        "tags": ["admin-auth"]
       }
     },
-    "/api/admin/alerts/test": {
-      "post": {
-        "operationId": "AdminAlertsController_sendTestAlert",
+    "/api/admin/admins/{id}/active": {
+      "patch": {
+        "operationId": "AdminAuthController_setAdminActive",
         "parameters": [
           {
-            "name": "x-admin-email",
-            "in": "header",
+            "name": "id",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "x-admin-secret",
-            "in": "header",
-            "required": true,
+            "in": "path",
             "schema": {
               "type": "string"
             }
@@ -1176,14 +1156,626 @@
         ],
         "responses": {
           "200": {
-            "description": "Test alert dispatched across configured channels"
-          },
-          "403": {
-            "description": "Disabled in production or invalid admin credentials"
+            "description": ""
           }
         },
-        "summary": "Send a staging test alert across logs, Sentry, external uptime webhook, owner email, and SMS (disabled in prod)",
-        "tags": ["admin-orders"]
+        "summary": "OWNER-only (step-up): Activate or deactivate a staff admin account",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/sessions": {
+      "get": {
+        "operationId": "AdminAuthController_listSessions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only (step-up): List active hashed admin sessions",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/sessions/{id}": {
+      "delete": {
+        "operationId": "AdminAuthController_revokeSession",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only (step-up): Revoke an active admin session",
+        "tags": ["admin-auth"]
+      }
+    },
+    "/api/admin/uploads/presign": {
+      "post": {
+        "operationId": "AdminUploadsController_presign",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Authorize a private quarantine upload for product image or lab PDF",
+        "tags": ["admin-uploads"]
+      }
+    },
+    "/api/admin/uploads/{id}/quarantine": {
+      "put": {
+        "operationId": "AdminUploadsController_uploadLocalQuarantine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Dev-only local quarantine PUT receiver (blocked in production)",
+        "tags": ["admin-uploads"]
+      }
+    },
+    "/api/admin/uploads/{id}/finalise": {
+      "post": {
+        "operationId": "AdminUploadsController_finalise",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Verify magic bytes, strip image EXIF/GPS and generate WebP sizes or verify PDF, then promote to public CDN key",
+        "tags": ["admin-uploads"]
+      }
+    },
+    "/api/admin/products": {
+      "get": {
+        "operationId": "AdminCatalogController_listProducts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "List all products with stock summary and activation checklist",
+        "tags": ["admin-catalog"]
+      },
+      "post": {
+        "operationId": "AdminCatalogController_createProduct",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Create a new unpublished product draft",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/products/{id}": {
+      "get": {
+        "operationId": "AdminCatalogController_getProduct",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get full admin product, variants, batches, and stock movement detail",
+        "tags": ["admin-catalog"]
+      },
+      "patch": {
+        "operationId": "AdminCatalogController_updateProduct",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Update product copy/origin/HSN (STAFF on drafts; OWNER on published)",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/products/{id}/publish": {
+      "post": {
+        "operationId": "AdminCatalogController_publishProduct",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: Activate or deactivate product after full readiness validation",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/products/{id}/images": {
+      "post": {
+        "operationId": "AdminCatalogController_addImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Attach a verified/promoted image to a product",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/products/{id}/images/{imageId}": {
+      "delete": {
+        "operationId": "AdminCatalogController_removeImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "imageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Remove an image from a product",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/products/{id}/variants": {
+      "post": {
+        "operationId": "AdminCatalogController_createVariant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: Create variant with SKU, INR price/MRP, and opening stock",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/variants/{id}": {
+      "patch": {
+        "operationId": "AdminCatalogController_updateVariant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: Update variant pricing, MRP, SKU, threshold, or active flag",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/variants/{id}/stock": {
+      "post": {
+        "operationId": "AdminCatalogController_adjustStock",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Atomic FOR UPDATE stock receipt/adjustment/write-off with mandatory reason & owner review flagging",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/inventory/reviews": {
+      "get": {
+        "operationId": "AdminCatalogController_listFlaggedAdjustments",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: List flagged write-offs and large stock adjustments",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/inventory/reviews/{id}/acknowledge": {
+      "post": {
+        "operationId": "AdminCatalogController_acknowledgeMovement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: Acknowledge reviewed stock movement",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/batches": {
+      "post": {
+        "operationId": "AdminCatalogController_createBatch",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Create an unpublished batch draft with optional promoted lab report PDF",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/batches/{id}": {
+      "patch": {
+        "operationId": "AdminCatalogController_updateBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Update draft batch details (STAFF on drafts; OWNER on published)",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/batches/{id}/publish": {
+      "post": {
+        "operationId": "AdminCatalogController_publishBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: Approve/publish batch lab report and optionally mark as current",
+        "tags": ["admin-catalog"]
+      }
+    },
+    "/api/admin/overview": {
+      "get": {
+        "operationId": "AdminOpsController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Operational KPIs, low-stock variants, flagged adjustments, and role-scoped revenue",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/orders": {
+      "get": {
+        "operationId": "AdminOpsController_listOrders",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Paginated order queue (masks phone in list views & excludes totals for STAFF)",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/orders/{id}": {
+      "get": {
+        "operationId": "AdminOpsController_getOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Order fulfilment detail (redacts revenue/export fields for STAFF)",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/orders/{id}/request-cancel": {
+      "post": {
+        "operationId": "AdminOpsController_requestCancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "STAFF/OWNER: Log cancellation request for unshipped order and alert OWNER",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/coupons": {
+      "get": {
+        "operationId": "AdminOpsController_listCoupons",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: List discount coupons",
+        "tags": ["admin-ops"]
+      },
+      "post": {
+        "operationId": "AdminOpsController_createCoupon",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: Create discount coupon",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/coupons/{id}": {
+      "patch": {
+        "operationId": "AdminOpsController_updateCoupon",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: Update or toggle coupon",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/pincodes": {
+      "get": {
+        "operationId": "AdminOpsController_listPincodes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: List serviceable pincodes",
+        "tags": ["admin-ops"]
+      },
+      "put": {
+        "operationId": "AdminOpsController_upsertPincode",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: Create or update serviceable pincode & COD eligibility",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/pickup-locations": {
+      "get": {
+        "operationId": "AdminOpsController_listPickupLocations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only (step-up): List store pickup locations",
+        "tags": ["admin-ops"]
+      },
+      "post": {
+        "operationId": "AdminOpsController_createPickupLocation",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only (step-up): Create real store pickup location",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/pickup-locations/{id}": {
+      "patch": {
+        "operationId": "AdminOpsController_updatePickupLocation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only (step-up): Update or toggle pickup location",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/settings/snapshot": {
+      "get": {
+        "operationId": "AdminOpsController_settingsSnapshot",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only (step-up): Inspect store, GST, legal, shipping, COD & DPDP settings",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/audit-logs": {
+      "get": {
+        "operationId": "AdminOpsController_listAuditLogs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only: Read append-only admin audit trail",
+        "tags": ["admin-ops"]
+      }
+    },
+    "/api/admin/customers/export": {
+      "get": {
+        "operationId": "AdminOpsController_exportCustomers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OWNER-only (step-up): Export non-deleted customer CSV",
+        "tags": ["admin-ops"]
       }
     }
   },
@@ -1243,12 +1835,28 @@
       "description": "Public store configuration and thresholds"
     },
     {
+      "name": "admin-auth",
+      "description": "Admin onboarding, TOTP 2FA login, step-up, sessions & RBAC"
+    },
+    {
+      "name": "admin-uploads",
+      "description": "Quarantined image/PDF upload presign and verification pipeline"
+    },
+    {
+      "name": "admin-catalog",
+      "description": "Admin product, variant, batch, and stock adjustment workflows"
+    },
+    {
+      "name": "admin-ops",
+      "description": "Admin orders, coupons, pincodes, reports & immutable audit logs"
+    },
+    {
       "name": "admin-settings",
-      "description": "Protected owner settings controls (pre-Phase 9)"
+      "description": "Protected owner settings controls"
     },
     {
       "name": "admin-orders",
-      "description": "Protected dev/staging order transitions, cancel, refund & alerts (pre-Phase 9)"
+      "description": "Admin order lifecycle transitions, cancel, refund & alerts"
     }
   ],
   "servers": [],

@@ -1,38 +1,40 @@
-import { Body, Controller, Headers, Patch, UseGuards } from '@nestjs/common'
-import { ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
+import { Body, Controller, Headers, Patch, Req, UseGuards } from '@nestjs/common'
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { SkipThrottle } from '@nestjs/throttler'
 import {
+  ADMIN_PERMISSIONS,
   ownerUpdateSettingsSchema,
   type OwnerUpdateSettingsDto,
   type PublicSettingsResponseDto,
 } from '@pressedoils/shared'
-import { TempAdminGuard } from '../common/temp-admin.guard'
+import { RequireAdminPermissions } from '../admin/admin-auth.decorator'
+import { type AdminAuthedRequest, AdminAuthGuard } from '../admin/admin-auth.guard'
 import { ZodValidationPipe } from '../common/zod-validation.pipe'
 import { OwnerSettingsService } from './owner-settings.service'
 
 @ApiTags('admin-settings')
 @Controller('admin/settings')
-@UseGuards(TempAdminGuard)
+@UseGuards(AdminAuthGuard)
 export class AdminSettingsController {
   constructor(private readonly ownerSettingsService: OwnerSettingsService) {}
 
   @Patch()
   @SkipThrottle()
+  @RequireAdminPermissions(ADMIN_PERMISSIONS.SETTINGS_MANAGE)
   @ApiOperation({
     summary:
-      'Owner-only dev/staging settings switch (disabled in production until Phase 9 Admin 2FA)',
+      'OWNER-only (step-up): Update store settings (shipping, COD, pickup, tax display, legal approval, DPDP)',
   })
-  @ApiHeader({ name: 'x-admin-secret', required: true })
-  @ApiHeader({ name: 'x-admin-email', required: true })
   @ApiResponse({ status: 200, description: 'Updated public settings snapshot (audit logged)' })
   @ApiResponse({
     status: 403,
-    description: 'Forbidden: disabled in production, invalid secret, or non-OWNER admin',
+    description: 'Forbidden: requires OWNER permission + fresh 2FA step-up',
   })
   async updateSettings(
+    @Req() req: AdminAuthedRequest,
     @Headers('x-admin-email') email: string | undefined,
     @Body(new ZodValidationPipe(ownerUpdateSettingsSchema)) body: OwnerUpdateSettingsDto,
   ): Promise<PublicSettingsResponseDto> {
-    return this.ownerSettingsService.updateOwnerSettings(email ?? '', body)
+    return this.ownerSettingsService.updateOwnerSettings(req.adminAuth?.email ?? email ?? '', body)
   }
 }

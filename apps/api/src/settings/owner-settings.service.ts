@@ -46,6 +46,12 @@ export class OwnerSettingsService {
     if (dto.legalPages) keysToRead.push(SETTING_KEYS.LEGAL_PAGES_CONFIG)
     if (dto.autoConfirmPaidOrders) keysToRead.push(SETTING_KEYS.AUTO_CONFIRM_PAID_ORDERS)
     if (dto.dpdpRetention) keysToRead.push(SETTING_KEYS.DPDP_RETENTION_CONFIG)
+    if (dto.storeInfo) keysToRead.push(SETTING_KEYS.STORE_INFO)
+    if (dto.gstConfig) keysToRead.push(SETTING_KEYS.GST_CONFIG)
+    if (dto.defaultShippingPaise) keysToRead.push(SETTING_KEYS.DEFAULT_SHIPPING_PAISE)
+    if (dto.requireLabReportForActivation) {
+      keysToRead.push(SETTING_KEYS.REQUIRE_LAB_REPORT_FOR_ACTIVATION)
+    }
 
     await this.prisma.$transaction(async (tx) => {
       const existing = await tx.setting.findMany({
@@ -267,6 +273,98 @@ export class OwnerSettingsService {
             entity_id: SETTING_KEYS.DPDP_RETENTION_CONFIG,
             before: (prevRet ?? undefined) as Prisma.InputJsonValue | undefined,
             after: nextRet as Prisma.InputJsonValue,
+          },
+        })
+      }
+
+      if (dto.storeInfo) {
+        const prevInfo = existingMap.get(SETTING_KEYS.STORE_INFO) ?? null
+        const nextInfo = {
+          brandName: dto.storeInfo.brandName,
+          fssaiNumber: dto.storeInfo.fssaiNumber,
+          supportEmail: dto.storeInfo.supportEmail,
+          supportPhone: dto.storeInfo.supportPhone,
+          registeredAddress: dto.storeInfo.registeredAddress,
+        }
+        await tx.setting.upsert({
+          where: { key: SETTING_KEYS.STORE_INFO },
+          update: { value: nextInfo },
+          create: { key: SETTING_KEYS.STORE_INFO, value: nextInfo },
+        })
+        await tx.auditLog.create({
+          data: {
+            admin_id: owner.id,
+            action: 'UPDATE_STORE_INFO_SETTING',
+            entity: 'setting',
+            entity_id: SETTING_KEYS.STORE_INFO,
+            before: (prevInfo ?? undefined) as Prisma.InputJsonValue | undefined,
+            after: nextInfo as Prisma.InputJsonValue,
+          },
+        })
+      }
+
+      if (dto.gstConfig) {
+        const prevGst = existingMap.get(SETTING_KEYS.GST_CONFIG) ?? null
+        const nextGst = {
+          rateBps: dto.gstConfig.rateBps,
+          includedInPrice: dto.gstConfig.includedInPrice,
+          hsnCode: dto.gstConfig.hsnCode,
+          shippingTaxRateBps: null,
+          isSample: false,
+        }
+        await tx.setting.upsert({
+          where: { key: SETTING_KEYS.GST_CONFIG },
+          update: { value: nextGst },
+          create: { key: SETTING_KEYS.GST_CONFIG, value: nextGst },
+        })
+        await tx.auditLog.create({
+          data: {
+            admin_id: owner.id,
+            action: 'UPDATE_GST_CONFIG_SETTING',
+            entity: 'setting',
+            entity_id: SETTING_KEYS.GST_CONFIG,
+            before: (prevGst ?? undefined) as Prisma.InputJsonValue | undefined,
+            after: nextGst as Prisma.InputJsonValue,
+          },
+        })
+      }
+
+      if (dto.defaultShippingPaise) {
+        const prevShip = existingMap.get(SETTING_KEYS.DEFAULT_SHIPPING_PAISE) ?? null
+        const nextShip = { amountPaise: dto.defaultShippingPaise.amountPaise }
+        await tx.setting.upsert({
+          where: { key: SETTING_KEYS.DEFAULT_SHIPPING_PAISE },
+          update: { value: nextShip },
+          create: { key: SETTING_KEYS.DEFAULT_SHIPPING_PAISE, value: nextShip },
+        })
+        await tx.auditLog.create({
+          data: {
+            admin_id: owner.id,
+            action: 'UPDATE_DEFAULT_SHIPPING_SETTING',
+            entity: 'setting',
+            entity_id: SETTING_KEYS.DEFAULT_SHIPPING_PAISE,
+            before: (prevShip ?? undefined) as Prisma.InputJsonValue | undefined,
+            after: nextShip as Prisma.InputJsonValue,
+          },
+        })
+      }
+
+      if (dto.requireLabReportForActivation) {
+        const prevLab = existingMap.get(SETTING_KEYS.REQUIRE_LAB_REPORT_FOR_ACTIVATION) ?? null
+        const nextLab = { enabled: dto.requireLabReportForActivation.enabled }
+        await tx.setting.upsert({
+          where: { key: SETTING_KEYS.REQUIRE_LAB_REPORT_FOR_ACTIVATION },
+          update: { value: nextLab },
+          create: { key: SETTING_KEYS.REQUIRE_LAB_REPORT_FOR_ACTIVATION, value: nextLab },
+        })
+        await tx.auditLog.create({
+          data: {
+            admin_id: owner.id,
+            action: 'UPDATE_REQUIRE_LAB_REPORT_SETTING',
+            entity: 'setting',
+            entity_id: SETTING_KEYS.REQUIRE_LAB_REPORT_FOR_ACTIVATION,
+            before: (prevLab ?? undefined) as Prisma.InputJsonValue | undefined,
+            after: nextLab as Prisma.InputJsonValue,
           },
         })
       }

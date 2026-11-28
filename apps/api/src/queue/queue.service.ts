@@ -147,6 +147,15 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
           opts: { ...DEFAULT_QUEUE_JOB_OPTIONS, attempts: 3 },
         },
       ),
+      this.maintenanceQueue.upsertJobScheduler(
+        REPEATABLE_SCHEDULER_IDS.ORPHAN_UPLOADS_DAILY,
+        { pattern: '45 3 * * *' }, // Daily 03:45 UTC (09:15 IST) Orphan/quarantined uploads cleanup
+        {
+          name: MAINTENANCE_JOB_NAMES.ORPHAN_UPLOADS_CLEANUP,
+          data: {},
+          opts: { ...DEFAULT_QUEUE_JOB_OPTIONS, attempts: 3 },
+        },
+      ),
     ])
 
     this.logger.log('Registered repeatable BullMQ maintenance job schedulers')

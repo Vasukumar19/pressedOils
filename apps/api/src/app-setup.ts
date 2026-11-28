@@ -24,11 +24,12 @@ export function buildOpenApiConfig() {
     .addTag('webhooks', 'Verified payment and notification provider webhooks')
     .addTag('pincode', 'Delivery serviceability, TAT, COD, and shipping fees')
     .addTag('settings', 'Public store configuration and thresholds')
-    .addTag('admin-settings', 'Protected owner settings controls (pre-Phase 9)')
-    .addTag(
-      'admin-orders',
-      'Protected dev/staging order transitions, cancel, refund & alerts (pre-Phase 9)',
-    )
+    .addTag('admin-auth', 'Admin onboarding, TOTP 2FA login, step-up, sessions & RBAC')
+    .addTag('admin-uploads', 'Quarantined image/PDF upload presign and verification pipeline')
+    .addTag('admin-catalog', 'Admin product, variant, batch, and stock adjustment workflows')
+    .addTag('admin-ops', 'Admin orders, coupons, pincodes, reports & immutable audit logs')
+    .addTag('admin-settings', 'Protected owner settings controls')
+    .addTag('admin-orders', 'Admin order lifecycle transitions, cancel, refund & alerts')
     .build()
 }
 
@@ -42,6 +43,19 @@ export function configureApp(app: INestApplication, currentEnv: Env): void {
   expressApp.set('trust proxy', parseTrustProxy(currentEnv.TRUST_PROXY))
   expressApp.use(requestIdMiddleware)
   expressApp.use(helmet())
+  expressApp.use(
+    '/api/admin/uploads',
+    express.raw({
+      type: [
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'application/pdf',
+        'application/octet-stream',
+      ],
+      limit: '11mb',
+    }),
+  )
   expressApp.use(
     express.json({
       limit: '256kb',
@@ -67,7 +81,7 @@ export function configureApp(app: INestApplication, currentEnv: Env): void {
       callback(null, currentEnv.CORS_ORIGINS.includes(origin))
     },
     credentials: false,
-    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
       'Idempotency-Key',

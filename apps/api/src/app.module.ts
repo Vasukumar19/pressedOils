@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import { APP_GUARD } from '@nestjs/core'
 import { ThrottlerModule } from '@nestjs/throttler'
 import { LoggerModule } from 'nestjs-pino'
+import { AdminModule } from './admin/admin.module'
 import { CartModule } from './cart/cart.module'
 import { CheckoutModule } from './checkout/checkout.module'
 import { CustomerModule } from './customer/customer.module'
@@ -36,9 +37,14 @@ import { WebhooksModule } from './webhooks/webhooks.module'
             '*.password',
             '*.passwordHash',
             '*.token',
+            '*.totpOrBackupCode',
+            '*.totpCode',
+            '*.setupToken',
+            '*.recoveryCodes',
             '*.phone',
             '*.email',
             '*.totp_secret',
+            '*.totp_secret_enc',
             '*.pickupCode',
             '*.pickup_code_hash',
             '*.razorpaySignature',
@@ -68,6 +74,7 @@ import { WebhooksModule } from './webhooks/webhooks.module'
     CheckoutModule,
     WebhooksModule,
     OrdersModule,
+    AdminModule,
   ],
   providers: [
     {

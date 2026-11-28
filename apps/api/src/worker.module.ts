@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common'
 import { LoggerModule } from 'nestjs-pino'
+import { AdminModule } from './admin/admin.module'
 import { CartModule } from './cart/cart.module'
 import { CheckoutModule } from './checkout/checkout.module'
 import { CustomerModule } from './customer/customer.module'
@@ -32,6 +33,7 @@ import { SettingsModule } from './settings/settings.module'
     OtpModule,
     CheckoutModule,
     CustomerModule,
+    AdminModule,
   ],
 })
 export class WorkerModule {}
