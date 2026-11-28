@@ -153,6 +153,9 @@ describe('validateEnv', () => {
       CART_SESSION_SECRET: 'prod-cart-session-secret-1234',
       PICKUP_CODE_HMAC_SECRET: 'prod-pickup-hmac-secret-123456',
       OTP_HMAC_SECRET: 'prod-otp-hmac-secret-1234567890',
+      CUSTOMER_SESSION_HMAC_SECRET: 'prod-customer-session-secret-12345',
+      TRACKING_TOKEN_HMAC_SECRET: 'prod-tracking-token-secret-123456',
+      STOREFRONT_URL: 'https://pressedoils.example.com',
       PAYMENT_GATEWAY: 'razorpay',
       RAZORPAY_KEY_ID: 'rzp_live_123',
       RAZORPAY_KEY_SECRET: 'rzp_secret_123',
@@ -198,10 +201,23 @@ describe('validateEnv', () => {
       }),
     ).toThrow()
 
-    // Missing OTP_HMAC_SECRET, EMAIL_FROM, RESEND_WEBHOOK_SECRET, or DLT template fails prod boot
+    // Missing OTP_HMAC_SECRET, CUSTOMER_SESSION_HMAC_SECRET, TRACKING_TOKEN_HMAC_SECRET,
+    // STOREFRONT_URL, RESEND_WEBHOOK_SECRET, or DLT template fails prod boot
     const withoutOtpSecret = { ...FULL_PROD_BASE_ENV }
     delete (withoutOtpSecret as Record<string, string>).OTP_HMAC_SECRET
     expect(() => validateEnv(withoutOtpSecret)).toThrow()
+
+    const withoutCustomerSessionSecret = { ...FULL_PROD_BASE_ENV }
+    delete (withoutCustomerSessionSecret as Record<string, string>).CUSTOMER_SESSION_HMAC_SECRET
+    expect(() => validateEnv(withoutCustomerSessionSecret)).toThrow()
+
+    const withoutTrackingTokenSecret = { ...FULL_PROD_BASE_ENV }
+    delete (withoutTrackingTokenSecret as Record<string, string>).TRACKING_TOKEN_HMAC_SECRET
+    expect(() => validateEnv(withoutTrackingTokenSecret)).toThrow()
+
+    const withoutStorefrontUrl = { ...FULL_PROD_BASE_ENV }
+    delete (withoutStorefrontUrl as Record<string, string>).STOREFRONT_URL
+    expect(() => validateEnv(withoutStorefrontUrl)).toThrow()
 
     const withoutResendWebhook = { ...FULL_PROD_BASE_ENV }
     delete (withoutResendWebhook as Record<string, string>).RESEND_WEBHOOK_SECRET

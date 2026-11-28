@@ -23,6 +23,8 @@ async function cleanDatabase() {
   await prisma.emailSuppression.deleteMany()
   await prisma.otpChallenge.deleteMany()
   await prisma.phoneVerificationToken.deleteMany()
+  await prisma.customerSession.deleteMany()
+  await prisma.phoneSuppression.deleteMany()
   await prisma.refund.deleteMany()
   await prisma.auditLog.deleteMany()
   await prisma.orderEvent.deleteMany()

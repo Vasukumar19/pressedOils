@@ -67,6 +67,8 @@ describe('Phase 7 Notifications, OTP Gate, Pickup Rotation & Owner Alerts (integ
     await prisma.emailSuppression.deleteMany()
     await prisma.otpChallenge.deleteMany()
     await prisma.phoneVerificationToken.deleteMany()
+    await prisma.customerSession.deleteMany()
+    await prisma.phoneSuppression.deleteMany()
     await prisma.refund.deleteMany()
     await prisma.auditLog.deleteMany()
     await prisma.orderEvent.deleteMany()

@@ -212,6 +212,7 @@ describe('storefront API client', () => {
         paymentMethod: 'COD',
         dpdpConsent: true,
         marketingConsent: false,
+        saveAddress: false,
       },
       { idempotencyKey: 'test-idempotency-key-1234', sessionToken: 'prev.tok' },
     )
@@ -319,5 +320,73 @@ describe('storefront API client', () => {
     )
     expect(verified.data.verified).toBe(true)
     expect(verified.data.verificationToken).toBe('ver_tok_1234567890abcdef')
+  })
+
+  it('authenticates via /api/auth/otp/verify and looks up order tracking same-origin', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            authenticated: true,
+            isNewAccount: true,
+            customer: {
+              id: '550e8400-e29b-41d4-a716-446655440999',
+              phone: '+919876543210',
+              maskedPhone: '+91******3210',
+              name: 'Ananya',
+              email: null,
+              verifiedEmail: null,
+              emailVerified: false,
+              consentGivenAt: null,
+              createdAt: '2026-11-28T10:00:00.000Z',
+            },
+            verificationToken: null,
+            verificationExpiresAt: null,
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            verified: false,
+            orderNumber: 'ORD-261128-ABCDE',
+            orderStatus: 'CONFIRMED',
+            paymentStatus: 'PAID',
+            fulfilmentMethod: 'DELIVERY',
+            createdAt: '2026-11-28T10:00:00.000Z',
+            trackingUrl: null,
+            items: [
+              {
+                productName: 'Wood-Pressed Groundnut Oil',
+                sizeLabel: '1 L Glass Bottle',
+                qty: 1,
+              },
+            ],
+            timeline: [],
+          }),
+          { status: 200 },
+        ),
+      )
+
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { verifyAuthOtp, lookupOrderTracking } = await import('./api')
+    const auth = await verifyAuthOtp({
+      challengeId: '550e8400-e29b-41d4-a716-446655440888',
+      phone: '9876543210',
+      code: '123456',
+      purpose: 'ACCOUNT_LOGIN',
+    })
+    expect(auth.data.customer.phone).toBe('+919876543210')
+    expect(auth.data.isNewAccount).toBe(true)
+
+    const tracked = await lookupOrderTracking({
+      orderNumber: 'ORD-261128-ABCDE',
+      phone: '9876543210',
+    })
+    expect(tracked.verified).toBe(false)
+    expect(tracked.orderNumber).toBe('ORD-261128-ABCDE')
   })
 })

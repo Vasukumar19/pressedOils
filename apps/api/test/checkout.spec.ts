@@ -122,6 +122,7 @@ describe('CheckoutSecurityService', () => {
       paymentMethod: 'COD',
       dpdpConsent: true,
       marketingConsent: false,
+      saveAddress: false,
     })
 
     const h2 = sec.computeCheckoutRequestHash({
@@ -143,6 +144,7 @@ describe('CheckoutSecurityService', () => {
       paymentMethod: 'COD',
       dpdpConsent: true,
       marketingConsent: false,
+      saveAddress: false,
     })
 
     expect(h1).toBe(h2)
