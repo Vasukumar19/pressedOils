@@ -49,6 +49,17 @@ export function CartDrawer() {
   const [couponInput, setCouponInput] = useState(couponCode)
   const [pincodeInput, setPincodeInput] = useState(pincode)
   const [pincodeFormatError, setPincodeFormatError] = useState<string | null>(null)
+  const [nudgeDismissed, setNudgeDismissed] = useState(false)
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem('po_dismiss_signin_nudge') === '1') {
+        setNudgeDismissed(true)
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [])
 
   useEffect(() => {
     setCouponInput(couponCode)
@@ -554,6 +565,32 @@ export function CartDrawer() {
                     <p className="text-sage mt-2.5 text-xs">
                       Prices, delivery availability, and stock are verified live on checkout.
                     </p>
+                    {!nudgeDismissed ? (
+                      <div className="border-gold/35 bg-champagne/45 mt-3 flex items-center justify-between gap-2 border px-3 py-2 text-xs">
+                        <Link
+                          href="/account?next=/checkout"
+                          onClick={() => setOpen(false)}
+                          className="text-bronze font-medium underline underline-offset-4"
+                        >
+                          Sign in for faster checkout
+                        </Link>
+                        <button
+                          type="button"
+                          aria-label="Dismiss sign-in suggestion"
+                          onClick={() => {
+                            setNudgeDismissed(true)
+                            try {
+                              window.localStorage.setItem('po_dismiss_signin_nudge', '1')
+                            } catch {
+                              // Ignore storage access errors
+                            }
+                          }}
+                          className="text-sage hover:text-forest px-1.5 py-0.5 text-[11px]"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    ) : null}
                   </>
                 )}
               </footer>

@@ -1,4 +1,11 @@
 import {
+  type AccountOverviewResponseDto,
+  accountOverviewResponseSchema,
+  type AuthOtpVerifyResponseDto,
+  authOtpVerifyResponseSchema,
+  type CancelRequestDto,
+  type CancelRequestResponseDto,
+  cancelRequestResponseSchema,
   type CartValidateRequest,
   cartValidateResponseSchema,
   type CartValidateResponseDto,
@@ -11,13 +18,26 @@ import {
   type CheckoutVerifyRequest,
   checkoutVerifyResponseSchema,
   type CheckoutVerifyResponseDto,
+  type CustomerAddressDto,
+  customerAddressSchema,
+  type CustomerProfileDto,
+  customerProfileSchema,
   DEFAULT_MAX_QTY_PER_VARIANT,
+  type DpdpDeleteResponseDto,
+  dpdpDeleteResponseSchema,
+  type DpdpExportResponseDto,
+  dpdpExportResponseSchema,
+  type OrderDetailResponseDto,
+  orderDetailResponseSchema,
   type OtpSendRequestDto,
   otpSendResponseSchema,
   type OtpSendResponseDto,
   type OtpVerifyRequestDto,
   otpVerifyResponseSchema,
   type OtpVerifyResponseDto,
+  type PickupCodeReissueRequestDto,
+  type PickupCodeReissueResponseDto,
+  pickupCodeReissueResponseSchema,
   pincodeLookupResponseSchema,
   type PincodeLookupResponseDto,
   productListQuerySchema,
@@ -30,6 +50,11 @@ import {
   type PublicProductDto,
   publicSettingsResponseSchema,
   type PublicSettingsResponseDto,
+  type SaveCustomerAddressDto,
+  type TrackLookupRequestDto,
+  type TrackLookupResponseDto,
+  trackLookupResponseSchema,
+  type UpdateCustomerProfileDto,
 } from '@pressedoils/shared'
 import { getPublicApiBaseUrl, getServerApiBaseUrl } from './env'
 
@@ -257,9 +282,10 @@ export async function createCheckoutOrder(
   payload: CheckoutRequest,
   options: { idempotencyKey: string; sessionToken?: string; signal?: AbortSignal },
 ): Promise<{ data: CheckoutResponseDto; nextSessionToken: string | null }> {
-  const url = `${getPublicApiBaseUrl()}/checkout`
+  const url = '/api/checkout'
   const res = await fetch(url, {
     method: 'POST',
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
@@ -369,9 +395,10 @@ export async function sendOtpCode(
   payload: OtpSendRequestDto,
   options: { sessionToken?: string; signal?: AbortSignal } = {},
 ): Promise<{ data: OtpSendResponseDto; nextSessionToken: string | null }> {
-  const url = `${getPublicApiBaseUrl()}/otp/send`
+  const url = '/api/auth/otp/send'
   const res = await fetch(url, {
     method: 'POST',
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
@@ -442,4 +469,358 @@ export async function verifyOtpCode(
     data: otpVerifyResponseSchema.parse(json),
     nextSessionToken,
   }
+}
+
+export async function verifyAuthOtp(
+  payload: OtpVerifyRequestDto,
+  options: { sessionToken?: string; signal?: AbortSignal } = {},
+): Promise<{ data: AuthOtpVerifyResponseDto; nextSessionToken: string | null }> {
+  const url = '/api/auth/otp/verify'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.sessionToken ? { 'X-Cart-Session': options.sessionToken } : {}),
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: options.signal ?? AbortSignal.timeout(12_000),
+  })
+
+  const nextSessionToken = res.headers.get('x-cart-session')
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, `Unable to verify OTP (${res.status})`),
+      res.status,
+      url,
+    )
+  }
+
+  const json: unknown = await res.json()
+  return {
+    data: authOtpVerifyResponseSchema.parse(json),
+    nextSessionToken,
+  }
+}
+
+export async function logoutAccount(allDevices = false): Promise<void> {
+  const url = allDevices ? '/api/auth/logout-all' : '/api/auth/logout'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(await readApiErrorMessage(res, 'Sign out failed'), res.status, url)
+  }
+}
+
+export async function fetchAccountOverview(): Promise<AccountOverviewResponseDto | null> {
+  const url = '/api/account/me'
+  const res = await fetch(url, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (res.status === 401) {
+    return null
+  }
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, `Failed to load account (${res.status})`),
+      res.status,
+      url,
+    )
+  }
+  const json: unknown = await res.json()
+  return accountOverviewResponseSchema.parse(json)
+}
+
+export async function updateAccountProfile(
+  payload: UpdateCustomerProfileDto,
+): Promise<CustomerProfileDto> {
+  const url = '/api/account/profile'
+  const res = await fetch(url, {
+    method: 'PATCH',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, `Failed to update profile (${res.status})`),
+      res.status,
+      url,
+    )
+  }
+  return customerProfileSchema.parse(await res.json())
+}
+
+export async function createSavedAddress(
+  payload: SaveCustomerAddressDto,
+): Promise<CustomerAddressDto> {
+  const url = '/api/account/addresses'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, `Failed to save address (${res.status})`),
+      res.status,
+      url,
+    )
+  }
+  return customerAddressSchema.parse(await res.json())
+}
+
+export async function deleteSavedAddress(addressId: string): Promise<void> {
+  const url = `/api/account/addresses/${encodeURIComponent(addressId)}`
+  const res = await fetch(url, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, `Failed to remove address (${res.status})`),
+      res.status,
+      url,
+    )
+  }
+}
+
+export async function fetchAccountOrderDetail(
+  orderNumber: string,
+): Promise<OrderDetailResponseDto> {
+  const url = `/api/account/orders/${encodeURIComponent(orderNumber)}`
+  const res = await fetch(url, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, `Unable to load order ${orderNumber}`),
+      res.status,
+      url,
+    )
+  }
+  return orderDetailResponseSchema.parse(await res.json())
+}
+
+export async function requestAccountOrderCancellation(
+  orderNumber: string,
+  payload: CancelRequestDto,
+): Promise<CancelRequestResponseDto> {
+  const url = `/api/account/orders/${encodeURIComponent(orderNumber)}/cancel-request`
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, 'Unable to submit cancellation request'),
+      res.status,
+      url,
+    )
+  }
+  return cancelRequestResponseSchema.parse(await res.json())
+}
+
+export async function lookupOrderTracking(
+  payload: TrackLookupRequestDto,
+): Promise<TrackLookupResponseDto> {
+  const url = '/api/track/lookup'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  })
+  if (!res.ok) {
+    let message = await readApiErrorMessage(
+      res,
+      'We could not find an active order matching those details.',
+    )
+    let code: string | undefined
+    let captchaRequired: boolean | undefined
+    try {
+      const cloned = (await res
+        .clone()
+        .json()
+        .catch(() => null)) as {
+        message?: string
+        code?: string
+        captchaRequired?: boolean
+      } | null
+      if (cloned?.message) message = cloned.message
+      code = cloned?.code
+      captchaRequired = cloned?.captchaRequired
+    } catch {
+      // Ignore
+    }
+    throw new ApiRequestError(message, res.status, url, code, captchaRequired)
+  }
+  return trackLookupResponseSchema.parse(await res.json())
+}
+
+export async function unlockTrackOrderWithOtp(
+  payload: { orderNumber: string; phone: string; verificationToken: string },
+  options: { sessionToken?: string } = {},
+): Promise<{ data: OrderDetailResponseDto; nextSessionToken: string | null }> {
+  const url = '/api/track/verify-otp'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.sessionToken ? { 'X-Cart-Session': options.sessionToken } : {}),
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  })
+  const nextSessionToken = res.headers.get('x-cart-session')
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, 'Unable to unlock order details'),
+      res.status,
+      url,
+    )
+  }
+  return { data: orderDetailResponseSchema.parse(await res.json()), nextSessionToken }
+}
+
+export async function requestGuestTrackCancellation(
+  payload: { orderNumber: string; phone: string; verificationToken: string; reason: string },
+  options: { sessionToken?: string } = {},
+): Promise<{ data: CancelRequestResponseDto; nextSessionToken: string | null }> {
+  const url = '/api/track/cancel-request'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.sessionToken ? { 'X-Cart-Session': options.sessionToken } : {}),
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  })
+  const nextSessionToken = res.headers.get('x-cart-session')
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, 'Unable to submit cancellation request'),
+      res.status,
+      url,
+    )
+  }
+  return { data: cancelRequestResponseSchema.parse(await res.json()), nextSessionToken }
+}
+
+export async function reissueStorePickupCode(
+  payload: PickupCodeReissueRequestDto,
+  options: { sessionToken?: string } = {},
+): Promise<{ data: PickupCodeReissueResponseDto; nextSessionToken: string | null }> {
+  const url = '/api/orders/pickup-code/reissue'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.sessionToken ? { 'X-Cart-Session': options.sessionToken } : {}),
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  })
+  const nextSessionToken = res.headers.get('x-cart-session')
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, 'Unable to send a new pickup code right now'),
+      res.status,
+      url,
+    )
+  }
+  return { data: pickupCodeReissueResponseSchema.parse(await res.json()), nextSessionToken }
+}
+
+export async function exportDpdpCustomerData(
+  verificationToken: string,
+  options: { sessionToken?: string } = {},
+): Promise<{ data: DpdpExportResponseDto; nextSessionToken: string | null }> {
+  const url = '/api/account/dpdp/export'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.sessionToken ? { 'X-Cart-Session': options.sessionToken } : {}),
+    },
+    body: JSON.stringify({ verificationToken }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
+  })
+  const nextSessionToken = res.headers.get('x-cart-session')
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, 'Unable to export personal data'),
+      res.status,
+      url,
+    )
+  }
+  return { data: dpdpExportResponseSchema.parse(await res.json()), nextSessionToken }
+}
+
+export async function deleteDpdpCustomerAccount(
+  verificationToken: string,
+  options: { sessionToken?: string } = {},
+): Promise<{ data: DpdpDeleteResponseDto; nextSessionToken: string | null }> {
+  const url = '/api/account/dpdp/delete'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.sessionToken ? { 'X-Cart-Session': options.sessionToken } : {}),
+    },
+    body: JSON.stringify({ verificationToken }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
+  })
+  const nextSessionToken = res.headers.get('x-cart-session')
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, 'Unable to delete account'),
+      res.status,
+      url,
+    )
+  }
+  return { data: dpdpDeleteResponseSchema.parse(await res.json()), nextSessionToken }
 }

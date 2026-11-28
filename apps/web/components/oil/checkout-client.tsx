@@ -8,6 +8,8 @@ import { useRouter } from 'next/navigation'
 import {
   checkoutRequestSchema,
   type CheckoutResponseDto,
+  type CustomerAddressDto,
+  type CustomerProfileDto,
   formatPaiseToInr,
   FULFILMENT_METHOD,
   PAYMENT_METHOD,
@@ -18,13 +20,13 @@ import {
   ApiRequestError,
   createCheckoutOrder,
   failCheckoutPayment,
+  fetchAccountOverview,
   mockCompleteCheckoutPayment,
-  sendOtpCode,
   verifyCheckoutPayment,
-  verifyOtpCode,
 } from '@/lib/api'
 import { useCart } from '@/lib/cart'
 import { setLastConfirmedOrder } from '@/lib/checkout-handoff'
+import { MobileOtpPanel } from './mobile-otp-panel'
 import { PriceBreakdown } from './price-breakdown'
 
 const MockPaymentModal =
@@ -133,16 +135,10 @@ export function CheckoutClient() {
   const [showMockModal, setShowMockModal] = useState(false)
   const [countdownMs, setCountdownMs] = useState<number | null>(null)
 
-  const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null)
-  const [otpMaskedPhone, setOtpMaskedPhone] = useState<string | null>(null)
-  const [otpCodeInput, setOtpCodeInput] = useState('')
-  const [otpCooldownSeconds, setOtpCooldownSeconds] = useState(0)
-  const [otpCaptchaRequired, setOtpCaptchaRequired] = useState(false)
-  const [otpTurnstileToken, setOtpTurnstileToken] = useState('')
   const [phoneVerificationToken, setPhoneVerificationToken] = useState<string | null>(null)
-  const [otpBusy, setOtpBusy] = useState(false)
-  const [otpStatusMessage, setOtpStatusMessage] = useState<string | null>(null)
-  const [otpErrorMessage, setOtpErrorMessage] = useState<string | null>(null)
+  const [accountCustomer, setAccountCustomer] = useState<CustomerProfileDto | null>(null)
+  const [savedAddresses, setSavedAddresses] = useState<CustomerAddressDto[]>([])
+  const [saveAddress, setSaveAddress] = useState(false)
 
   const idempotencyKeyRef = useRef<string>(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -222,89 +218,54 @@ export function CheckoutClient() {
     }
   }, [codEligibility.allowed, paymentMethod])
 
+  const applySavedAddress = useCallback(
+    (addr: CustomerAddressDto) => {
+      setContactName((prev) => prev || addr.name)
+      setContactPhone((prev) => prev || addr.phone)
+      setAddressLine1(addr.line1)
+      setAddressLine2(addr.line2 ?? '')
+      setCity(addr.city)
+      setStateName(addr.state)
+      setPincodeInput(addr.pincode)
+      setPincode(addr.pincode)
+      void revalidateCartNow({ pincode: addr.pincode })
+    },
+    [revalidateCartNow, setPincode],
+  )
+
+  const refreshSignedInAccount = useCallback(async () => {
+    try {
+      const overview = await fetchAccountOverview()
+      if (!overview) return
+      setAccountCustomer(overview.customer)
+      setSavedAddresses(overview.addresses)
+      setContactName((prev) => prev || overview.customer.name || '')
+      setContactPhone((prev) => prev || overview.customer.phone)
+      setContactEmail(
+        (prev) => prev || overview.customer.verifiedEmail || overview.customer.email || '',
+      )
+      const defaultAddr = overview.addresses.find((a) => a.isDefault) ?? overview.addresses[0]
+      if (defaultAddr) {
+        setAddressLine1((prev) => {
+          if (prev) return prev
+          applySavedAddress(defaultAddr)
+          return defaultAddr.line1
+        })
+      }
+    } catch {
+      // Guest user without active session cookie
+    }
+  }, [applySavedAddress])
+
   useEffect(() => {
-    if (otpCooldownSeconds <= 0) return
-    const id = setInterval(() => {
-      setOtpCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0))
-    }, 1000)
-    return () => clearInterval(id)
-  }, [otpCooldownSeconds])
+    void refreshSignedInAccount()
+  }, [refreshSignedInAccount])
 
   function handlePhoneInputChange(nextPhone: string) {
     setContactPhone(nextPhone)
     // Verification token is strictly bound to verified mobile number
-    if (phoneVerificationToken || otpChallengeId) {
+    if (phoneVerificationToken) {
       setPhoneVerificationToken(null)
-      setOtpChallengeId(null)
-      setOtpMaskedPhone(null)
-      setOtpCodeInput('')
-      setOtpStatusMessage(null)
-      setOtpErrorMessage(null)
-    }
-  }
-
-  async function handleSendCodOtp() {
-    if (otpBusy || otpCooldownSeconds > 0) return
-    setOtpErrorMessage(null)
-    setOtpStatusMessage(null)
-    setOtpBusy(true)
-    try {
-      const { data, nextSessionToken } = await sendOtpCode(
-        {
-          phone: contactPhone.trim(),
-          purpose: 'COD_CHECKOUT',
-          ...(otpTurnstileToken.trim() ? { turnstileToken: otpTurnstileToken.trim() } : {}),
-        },
-        { sessionToken: getSessionToken() },
-      )
-      if (nextSessionToken) {
-        setSessionToken(nextSessionToken)
-      }
-      setOtpChallengeId(data.challengeId)
-      setOtpMaskedPhone(data.maskedPhone)
-      setOtpCaptchaRequired(data.captchaRequired)
-      const cooldownSec = Math.max(
-        1,
-        Math.ceil((new Date(data.resendAvailableAt).getTime() - Date.now()) / 1000),
-      )
-      setOtpCooldownSeconds(cooldownSec)
-      setOtpStatusMessage(
-        `6-digit verification code sent to ${data.maskedPhone}. Valid for 5 minutes.`,
-      )
-    } catch (err) {
-      if (err instanceof ApiRequestError && err.captchaRequired) {
-        setOtpCaptchaRequired(true)
-      }
-      setOtpErrorMessage(err instanceof Error ? err.message : 'Unable to send OTP right now.')
-    } finally {
-      setOtpBusy(false)
-    }
-  }
-
-  async function handleVerifyCodOtp() {
-    if (otpBusy || !otpChallengeId) return
-    setOtpErrorMessage(null)
-    setOtpStatusMessage(null)
-    setOtpBusy(true)
-    try {
-      const { data, nextSessionToken } = await verifyOtpCode(
-        {
-          challengeId: otpChallengeId,
-          phone: contactPhone.trim(),
-          code: otpCodeInput.trim(),
-          purpose: 'COD_CHECKOUT',
-        },
-        { sessionToken: getSessionToken() },
-      )
-      if (nextSessionToken) {
-        setSessionToken(nextSessionToken)
-      }
-      setPhoneVerificationToken(data.verificationToken)
-      setOtpStatusMessage('Mobile number verified for COD / Pay-at-Store checkout.')
-    } catch (err) {
-      setOtpErrorMessage(err instanceof Error ? err.message : 'OTP verification failed.')
-    } finally {
-      setOtpBusy(false)
     }
   }
 
@@ -490,6 +451,9 @@ export function CheckoutClient() {
       ...(couponCode.trim() ? { couponCode: couponCode.trim().toUpperCase() } : {}),
       dpdpConsent,
       marketingConsent,
+      saveAddress: Boolean(
+        accountCustomer && saveAddress && fulfilmentMethod === FULFILMENT_METHOD.DELIVERY,
+      ),
     }
 
     const parsed = checkoutRequestSchema.safeParse(payloadCandidate)
@@ -638,6 +602,33 @@ export function CheckoutClient() {
             <legend className="text-bronze px-1 text-xs font-semibold tracking-[0.22em] uppercase">
               1. Contact details
             </legend>
+
+            {accountCustomer ? (
+              <div className="border-gold/40 bg-champagne/45 flex flex-wrap items-center justify-between gap-2 border px-4 py-2.5 text-xs">
+                <span className="text-forest font-medium">
+                  Signed in with verified mobile ({accountCustomer.maskedPhone})
+                </span>
+                <Link href="/account" className="text-bronze underline underline-offset-4">
+                  Manage account
+                </Link>
+              </div>
+            ) : (
+              <MobileOtpPanel
+                purpose="COD_CHECKOUT"
+                phone={contactPhone}
+                onPhoneChange={handlePhoneInputChange}
+                title="Continue with your mobile number (optional for online)"
+                description="Sign in via OTP to create or access your account, load saved addresses, and verify COD / Pay at store in one step — or continue below as a guest for online payment."
+                sendLabel="Continue with OTP"
+                onVerified={(res) => {
+                  setContactPhone(res.phone)
+                  if (res.verificationToken) setPhoneVerificationToken(res.verificationToken)
+                  if (res.customer) setAccountCustomer(res.customer)
+                  void refreshSignedInAccount()
+                }}
+              />
+            )}
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5 sm:col-span-2">
                 <label
@@ -739,110 +730,147 @@ export function CheckoutClient() {
             ) : null}
 
             {fulfilmentMethod === FULFILMENT_METHOD.DELIVERY ? (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="checkout-pincode"
-                    className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
-                  >
-                    Pincode
-                  </label>
-                  <input
-                    id="checkout-pincode"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    required
-                    value={pincodeInput}
-                    onChange={(e) => handlePincodeChange(e.target.value)}
-                    placeholder="e.g. 600001"
-                    className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 font-mono text-sm"
-                  />
-                  {validation?.pincode ? (
-                    validation.pincode.serviceable ? (
-                      <p className="text-success text-xs">
-                        Serviceable · {validation.pincode.deliveryDays}{' '}
-                        {validation.pincode.deliveryDays === 1 ? 'day' : 'days'}
-                        {validation.pincode.codAllowed ? ' · COD available' : ' · Prepaid only'}
-                      </p>
-                    ) : (
-                      <p className="text-error text-xs">
-                        Delivery is not yet serviceable for {validation.pincode.pincode}.
-                      </p>
-                    )
-                  ) : null}
+              <div className="space-y-4">
+                {savedAddresses.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-sage text-[11px] font-semibold tracking-[0.16em] uppercase">
+                      Saved addresses
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {savedAddresses.map((addr) => (
+                        <button
+                          key={addr.id}
+                          type="button"
+                          onClick={() => applySavedAddress(addr)}
+                          className="border-forest/25 bg-champagne/35 hover:border-forest min-h-11 border p-3 text-left text-xs transition-colors"
+                        >
+                          <p className="text-forest font-semibold">{addr.name}</p>
+                          <p className="text-ink/85 truncate">{addr.line1}</p>
+                          <p className="text-sage">
+                            {addr.city} – {addr.pincode}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="checkout-pincode"
+                      className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
+                    >
+                      Pincode
+                    </label>
+                    <input
+                      id="checkout-pincode"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      required
+                      value={pincodeInput}
+                      onChange={(e) => handlePincodeChange(e.target.value)}
+                      placeholder="e.g. 600001"
+                      className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 font-mono text-sm"
+                    />
+                    {validation?.pincode ? (
+                      validation.pincode.serviceable ? (
+                        <p className="text-success text-xs">
+                          Serviceable · {validation.pincode.deliveryDays}{' '}
+                          {validation.pincode.deliveryDays === 1 ? 'day' : 'days'}
+                          {validation.pincode.codAllowed ? ' · COD available' : ' · Prepaid only'}
+                        </p>
+                      ) : (
+                        <p className="text-error text-xs">
+                          Delivery is not yet serviceable for {validation.pincode.pincode}.
+                        </p>
+                      )
+                    ) : null}
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="checkout-city"
+                      className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
+                    >
+                      City
+                    </label>
+                    <input
+                      id="checkout-city"
+                      type="text"
+                      required
+                      autoComplete="address-level2"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="City"
+                      className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <label
+                      htmlFor="checkout-line1"
+                      className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
+                    >
+                      Street address &amp; house / flat no.
+                    </label>
+                    <input
+                      id="checkout-line1"
+                      type="text"
+                      required
+                      autoComplete="address-line1"
+                      value={addressLine1}
+                      onChange={(e) => setAddressLine1(e.target.value)}
+                      placeholder="House / flat number, street name"
+                      className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="checkout-line2"
+                      className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
+                    >
+                      Landmark / area <span className="font-normal normal-case">(optional)</span>
+                    </label>
+                    <input
+                      id="checkout-line2"
+                      type="text"
+                      autoComplete="address-line2"
+                      value={addressLine2}
+                      onChange={(e) => setAddressLine2(e.target.value)}
+                      placeholder="Apartment, landmark"
+                      className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="checkout-state"
+                      className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
+                    >
+                      State
+                    </label>
+                    <input
+                      id="checkout-state"
+                      type="text"
+                      required
+                      autoComplete="address-level1"
+                      value={stateName}
+                      onChange={(e) => setStateName(e.target.value)}
+                      placeholder="State"
+                      className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="checkout-city"
-                    className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
-                  >
-                    City
+                {accountCustomer ? (
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={saveAddress}
+                      onChange={(e) => setSaveAddress(e.target.checked)}
+                      className="accent-forest size-4 shrink-0"
+                    />
+                    <span className="text-ink/85">Save this address for future checkouts</span>
                   </label>
-                  <input
-                    id="checkout-city"
-                    type="text"
-                    required
-                    autoComplete="address-level2"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="City"
-                    className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
-                  />
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <label
-                    htmlFor="checkout-line1"
-                    className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
-                  >
-                    Street address &amp; house / flat no.
-                  </label>
-                  <input
-                    id="checkout-line1"
-                    type="text"
-                    required
-                    autoComplete="address-line1"
-                    value={addressLine1}
-                    onChange={(e) => setAddressLine1(e.target.value)}
-                    placeholder="House / flat number, street name"
-                    className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="checkout-line2"
-                    className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
-                  >
-                    Landmark / area <span className="font-normal normal-case">(optional)</span>
-                  </label>
-                  <input
-                    id="checkout-line2"
-                    type="text"
-                    autoComplete="address-line2"
-                    value={addressLine2}
-                    onChange={(e) => setAddressLine2(e.target.value)}
-                    placeholder="Apartment, landmark"
-                    className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="checkout-state"
-                    className="text-sage block text-[11px] font-semibold tracking-[0.18em] uppercase"
-                  >
-                    State
-                  </label>
-                  <input
-                    id="checkout-state"
-                    type="text"
-                    required
-                    autoComplete="address-level1"
-                    value={stateName}
-                    onChange={(e) => setStateName(e.target.value)}
-                    placeholder="State"
-                    className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
-                  />
-                </div>
+                ) : null}
               </div>
             ) : (
               <div className="border-gold/35 bg-champagne/45 space-y-2 border p-4 text-xs">
@@ -968,92 +996,27 @@ export function CheckoutClient() {
               ) : null}
 
               {paymentMethod === PAYMENT_METHOD.COD && codEligibility.allowed ? (
-                <div className="border-forest/20 bg-champagne/40 space-y-3 border p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-forest flex items-center gap-2 text-xs font-semibold tracking-[0.16em] uppercase">
+                phoneVerificationToken ? (
+                  <div className="border-forest/20 bg-champagne/40 flex items-center justify-between border p-4 text-xs">
+                    <span className="text-forest flex items-center gap-2 font-semibold">
                       <ShieldCheck className="text-bronze size-4" aria-hidden />
-                      Verify mobile via SMS OTP
-                    </p>
-                    {phoneVerificationToken ? (
-                      <span className="text-success text-xs font-semibold">Verified ✓</span>
-                    ) : null}
+                      Mobile verified via SMS OTP
+                    </span>
+                    <span className="text-success font-semibold">Verified ✓</span>
                   </div>
-
-                  {!phoneVerificationToken ? (
-                    <>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={otpBusy || otpCooldownSeconds > 0 || !contactPhone.trim()}
-                          onClick={() => void handleSendCodOtp()}
-                          className="border-forest text-forest hover:bg-forest hover:text-ivory min-h-11 border px-4 text-xs font-semibold tracking-[0.16em] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                        >
-                          {otpCooldownSeconds > 0
-                            ? `Resend in ${otpCooldownSeconds}s`
-                            : otpChallengeId
-                              ? 'Resend OTP'
-                              : 'Send OTP'}
-                        </button>
-
-                        {otpChallengeId ? (
-                          <div className="flex min-w-0 flex-1 items-center gap-2">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={6}
-                              aria-label="6-digit SMS OTP"
-                              value={otpCodeInput}
-                              onChange={(e) =>
-                                setOtpCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))
-                              }
-                              placeholder="6-digit OTP"
-                              className="border-forest/30 bg-ivory text-forest min-h-11 w-32 border px-3 font-mono text-sm tracking-[0.2em]"
-                            />
-                            <button
-                              type="button"
-                              disabled={otpBusy || otpCodeInput.length !== 6}
-                              onClick={() => void handleVerifyCodOtp()}
-                              className="bg-forest text-ivory hover:bg-ink min-h-11 px-4 text-xs font-semibold tracking-[0.16em] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                            >
-                              Verify OTP
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-
-                      {otpCaptchaRequired ? (
-                        <div className="space-y-1">
-                          <label
-                            htmlFor="checkout-turnstile-token"
-                            className="text-sage block text-[11px] font-medium"
-                          >
-                            Security check token (Turnstile verification triggered)
-                          </label>
-                          <input
-                            id="checkout-turnstile-token"
-                            type="text"
-                            value={otpTurnstileToken}
-                            onChange={(e) => setOtpTurnstileToken(e.target.value)}
-                            placeholder="Complete CAPTCHA / paste verification token"
-                            className="border-forest/30 bg-ivory text-forest min-h-10 w-full border px-3 font-mono text-xs"
-                          />
-                        </div>
-                      ) : null}
-                    </>
-                  ) : null}
-
-                  {otpStatusMessage ? (
-                    <p role="status" className="text-success text-xs">
-                      {otpStatusMessage}
-                      {otpMaskedPhone ? ` (${otpMaskedPhone})` : ''}
-                    </p>
-                  ) : null}
-                  {otpErrorMessage ? (
-                    <p role="alert" className="text-error text-xs">
-                      {otpErrorMessage}
-                    </p>
-                  ) : null}
-                </div>
+                ) : (
+                  <MobileOtpPanel
+                    purpose="COD_CHECKOUT"
+                    phone={contactPhone}
+                    onPhoneChange={handlePhoneInputChange}
+                    title="Verify mobile via SMS OTP for COD / Pay at store"
+                    onVerified={(res) => {
+                      setContactPhone(res.phone)
+                      if (res.verificationToken) setPhoneVerificationToken(res.verificationToken)
+                      if (res.customer) setAccountCustomer(res.customer)
+                    }}
+                  />
+                )
               ) : null}
             </div>
           </fieldset>

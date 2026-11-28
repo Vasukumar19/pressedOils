@@ -62,6 +62,8 @@ export function Navbar({
     { label: 'Process', href: isHome ? '#process' : '/#process', isAnchor: isHome },
     { label: 'Story', href: isHome ? '#story' : '/#story', isAnchor: isHome },
     { label: 'Shop', href: '/shop', isAnchor: false },
+    { label: 'Track order', href: '/track', isAnchor: false },
+    { label: 'Account', href: '/account', isAnchor: false },
   ]
 
   useEffect(() => {
@@ -108,7 +110,7 @@ export function Navbar({
             {brandName}
           </Link>
 
-          <ul className="hidden items-center gap-10 lg:flex">
+          <ul className="hidden items-center gap-7 lg:flex xl:gap-10">
             {links.map((link) => (
               <li key={link.href}>
                 {link.isAnchor ? (

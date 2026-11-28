@@ -108,6 +108,12 @@ export function Footer({ settings }: FooterProps) {
               Policies
             </p>
             <p className="text-ink/80 flex flex-wrap gap-x-6 gap-y-2">
+              <Link href="/track" className="link-underline inline-flex min-h-11 items-center">
+                Track Order
+              </Link>
+              <Link href="/account" className="link-underline inline-flex min-h-11 items-center">
+                Account
+              </Link>
               <Link
                 href="/shipping-returns"
                 className="link-underline inline-flex min-h-11 items-center"

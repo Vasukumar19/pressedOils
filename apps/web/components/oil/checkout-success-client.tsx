@@ -36,8 +36,20 @@ export function CheckoutSuccessClient() {
           <p className="mt-2 font-mono text-sm font-medium">{orderNumberParam}</p>
         ) : null}
         <p className="text-sage mt-3 text-sm leading-relaxed">
-          Your order confirmation details are not cached in browser storage for your privacy. Full
-          SMS/email updates and OTP-protected order tracking arrive in upcoming phases.
+          Your order confirmation details are not cached in browser storage for your privacy. Use{' '}
+          <Link
+            href={
+              orderNumberParam ? `/track?order=${encodeURIComponent(orderNumberParam)}` : '/track'
+            }
+            className="text-bronze underline underline-offset-4"
+          >
+            Track Order
+          </Link>{' '}
+          or sign in to{' '}
+          <Link href="/account" className="text-bronze underline underline-offset-4">
+            your account
+          </Link>{' '}
+          anytime.
         </p>
         <Link
           href="/shop"
