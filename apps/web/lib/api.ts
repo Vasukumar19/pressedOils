@@ -18,6 +18,7 @@ import {
   type CheckoutVerifyRequest,
   checkoutVerifyResponseSchema,
   type CheckoutVerifyResponseDto,
+  type CreateVerifiedReviewDto,
   type CustomerAddressDto,
   customerAddressSchema,
   type CustomerProfileDto,
@@ -27,6 +28,7 @@ import {
   dpdpDeleteResponseSchema,
   type DpdpExportResponseDto,
   dpdpExportResponseSchema,
+  type DpdpReviewAction,
   type OrderDetailResponseDto,
   orderDetailResponseSchema,
   type OtpSendRequestDto,
@@ -44,8 +46,12 @@ import {
   type ProductListQuery,
   publicAvailabilityResponseSchema,
   type PublicAvailabilityResponseDto,
+  publicBatchLookupResponseSchema,
+  type PublicBatchLookupResponseDto,
   publicProductListResponseSchema,
   type PublicProductListResponseDto,
+  publicProductReviewsResponseSchema,
+  type PublicProductReviewsResponseDto,
   publicProductSchema,
   type PublicProductDto,
   publicSettingsResponseSchema,
@@ -55,6 +61,7 @@ import {
   type TrackLookupResponseDto,
   trackLookupResponseSchema,
   type UpdateCustomerProfileDto,
+  type UpdateVerifiedReviewDto,
 } from '@pressedoils/shared'
 import { getPublicApiBaseUrl, getServerApiBaseUrl } from './env'
 
@@ -799,7 +806,7 @@ export async function exportDpdpCustomerData(
 
 export async function deleteDpdpCustomerAccount(
   verificationToken: string,
-  options: { sessionToken?: string } = {},
+  options: { sessionToken?: string; reviewAction?: DpdpReviewAction } = {},
 ): Promise<{ data: DpdpDeleteResponseDto; nextSessionToken: string | null }> {
   const url = '/api/account/dpdp/delete'
   const res = await fetch(url, {
@@ -810,7 +817,10 @@ export async function deleteDpdpCustomerAccount(
       Accept: 'application/json',
       ...(options.sessionToken ? { 'X-Cart-Session': options.sessionToken } : {}),
     },
-    body: JSON.stringify({ verificationToken }),
+    body: JSON.stringify({
+      verificationToken,
+      ...(options.reviewAction ? { reviewAction: options.reviewAction } : {}),
+    }),
     cache: 'no-store',
     signal: AbortSignal.timeout(15_000),
   })
@@ -823,4 +833,149 @@ export async function deleteDpdpCustomerAccount(
     )
   }
   return { data: dpdpDeleteResponseSchema.parse(await res.json()), nextSessionToken }
+}
+
+export async function fetchBatchLookup(
+  batchNo: string,
+  signal?: AbortSignal,
+): Promise<PublicBatchLookupResponseDto | null> {
+  const url = `${getPublicApiBaseUrl()}/batches/lookup?batchNo=${encodeURIComponent(batchNo.trim())}`
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal: signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  })
+  if (res.status === 404) {
+    return null
+  }
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, `Unable to look up batch (${res.status})`),
+      res.status,
+      url,
+    )
+  }
+  return publicBatchLookupResponseSchema.parse(await res.json())
+}
+
+export async function fetchProductReviews(
+  slug: string,
+  page = 1,
+  pageSize = 10,
+): Promise<PublicProductReviewsResponseDto> {
+  const safeSlug = encodeURIComponent(slug.trim())
+  const base = typeof window === 'undefined' ? getServerApiBaseUrl() : getPublicApiBaseUrl()
+  const url = `${base}/products/${safeSlug}/reviews?page=${page}&pageSize=${pageSize}`
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    ...(typeof window === 'undefined'
+      ? { next: { revalidate: 30, tags: [WEB_CACHE_TAGS.product(slug.trim())] } }
+      : { cache: 'no-store' as const }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, `Failed to load reviews (${res.status})`),
+      res.status,
+      url,
+    )
+  }
+  return publicProductReviewsResponseSchema.parse(await res.json())
+}
+
+export interface CustomerOrderReviewItem {
+  productId: string
+  productName: string
+  productSlug: string
+  sizeLabel: string
+  eligibleToCreate: boolean
+  reasonIfIneligible: string | null
+  existingReview: {
+    id: string
+    rating: number
+    body: string
+    authorDisplay: string
+    verifiedCity: string | null
+    status: 'PUBLISHED' | 'HELD' | 'HIDDEN'
+    holdReasons: string[]
+    editedAt: string | null
+    canEdit: boolean
+    createdAt: string
+  } | null
+}
+
+export interface CustomerOrderReviewsResponse {
+  orderNumber: string
+  defaultAuthorDisplay: string
+  orderCity: string | null
+  items: CustomerOrderReviewItem[]
+}
+
+export async function fetchAccountOrderReviews(
+  orderNumber: string,
+): Promise<CustomerOrderReviewsResponse> {
+  const url = `/api/account/orders/${encodeURIComponent(orderNumber)}/reviews`
+  const res = await fetch(url, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, 'Unable to load review eligibility'),
+      res.status,
+      url,
+    )
+  }
+  return (await res.json()) as CustomerOrderReviewsResponse
+}
+
+export async function createVerifiedReview(payload: CreateVerifiedReviewDto) {
+  const url = '/api/account/reviews'
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, 'Unable to submit review'),
+      res.status,
+      url,
+    )
+  }
+  return (await res.json()) as {
+    id: string
+    status: 'PUBLISHED' | 'HELD' | 'HIDDEN'
+    holdReasons: string[]
+  }
+}
+
+export async function updateVerifiedReview(reviewId: string, payload: UpdateVerifiedReviewDto) {
+  const url = `/api/account/reviews/${encodeURIComponent(reviewId)}`
+  const res = await fetch(url, {
+    method: 'PATCH',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  })
+  if (!res.ok) {
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, 'Unable to update review'),
+      res.status,
+      url,
+    )
+  }
+  return (await res.json()) as {
+    id: string
+    status: 'PUBLISHED' | 'HELD' | 'HIDDEN'
+    holdReasons: string[]
+  }
 }

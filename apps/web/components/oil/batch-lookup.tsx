@@ -1,11 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import type { PublicProductDto, PublicSettingsResponseDto } from '@pressedoils/shared'
+import {
+  BATCH_STATUS,
+  type PublicBatchLookupResponseDto,
+  type PublicProductDto,
+  type PublicSettingsResponseDto,
+} from '@pressedoils/shared'
 import { AnimatePresence, motion } from 'motion/react'
-import { ExternalLink, Search } from 'lucide-react'
-import { resolveLabReportPresentation } from '@/lib/lab-report'
+import { AlertTriangle, ExternalLink, Search, ShieldCheck } from 'lucide-react'
+import { ApiRequestError, fetchBatchLookup } from '@/lib/api'
+import { isTrustedLabReportUrl } from '@pressedoils/shared'
 import { Eyebrow, MaskLines, Ph } from './primitives'
 
 interface BatchLookupProps {
@@ -24,29 +30,71 @@ export function BatchLookup({
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [result, setResult] = useState<PublicBatchLookupResponseDto | null>(null)
+  const [notFoundMessage, setNotFoundMessage] = useState<string | null>(null)
 
-  function onSubmit(event: React.FormEvent) {
-    event.preventDefault()
-    const batch = value.trim()
-    if (!batch) {
+  const performLookup = useCallback(async (batchNo: string, syncUrl = true) => {
+    const trimmed = batchNo.trim()
+    if (!trimmed) {
       setError('Enter a batch number to look up pressing details.')
       setSubmitted(null)
+      setResult(null)
+      setNotFoundMessage(null)
       return
     }
     setError('')
-    setSubmitted(batch)
+    setSubmitted(trimmed)
+    setLoading(true)
+    setNotFoundMessage(null)
+
+    if (syncUrl && typeof window !== 'undefined') {
+      const nextUrl = new URL(window.location.href)
+      nextUrl.searchParams.set('batch', trimmed)
+      window.history.replaceState(null, '', `${nextUrl.pathname}${nextUrl.search}#batch`)
+    }
+
+    try {
+      const data = await fetchBatchLookup(trimmed)
+      if (!data) {
+        setResult(null)
+        setNotFoundMessage("We couldn't find that batch")
+      } else {
+        setResult(data)
+      }
+    } catch (err) {
+      setResult(null)
+      if (err instanceof ApiRequestError && err.status === 400) {
+        setNotFoundMessage("We couldn't find that batch")
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to look up batch right now. Please try again shortly.',
+        )
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const batchParam = new URLSearchParams(window.location.search).get('batch')
+    if (batchParam && batchParam.trim()) {
+      setValue(batchParam.trim())
+      void performLookup(batchParam.trim(), false)
+    }
+  }, [performLookup])
+
+  function onSubmit(event: React.FormEvent) {
+    event.preventDefault()
+    void performLookup(value, true)
   }
 
-  const matchedProduct = submitted
-    ? (products.find((p) => p.currentBatch?.batchNo.toUpperCase() === submitted.toUpperCase()) ??
-      null)
-    : null
-
-  const matchedBatch = matchedProduct?.currentBatch ?? null
-  const labPresentation = resolveLabReportPresentation(matchedBatch, {
-    isProduction,
-    allowedReportDomains,
-  })
+  const canShowReport =
+    !!result?.labReportUrl &&
+    (!isProduction || isTrustedLabReportUrl(result.labReportUrl, allowedReportDomains))
 
   const fssaiLabel = settings?.fssaiNumber ? `FSSAI ${settings.fssaiNumber}` : 'FSSAI [NO.]'
 
@@ -109,10 +157,11 @@ export function BatchLookup({
               />
               <button
                 type="submit"
-                className="bg-forest text-ivory hover:bg-ink inline-flex min-h-12 items-center justify-center gap-2 px-7 text-[12px] font-semibold tracking-[0.2em] uppercase transition-colors"
+                disabled={loading}
+                className="bg-forest text-ivory hover:bg-ink inline-flex min-h-12 items-center justify-center gap-2 px-7 text-[12px] font-semibold tracking-[0.2em] uppercase transition-colors disabled:opacity-60"
               >
                 <Search className="size-4" aria-hidden />
-                View batch
+                {loading ? 'Looking up…' : 'View batch'}
               </button>
             </div>
             {error && (
@@ -122,7 +171,7 @@ export function BatchLookup({
             )}
 
             <AnimatePresence initial={false}>
-              {submitted && (
+              {submitted && !loading && (
                 <motion.div
                   key={submitted}
                   initial={{ opacity: 0, height: 0 }}
@@ -133,70 +182,112 @@ export function BatchLookup({
                   aria-live="polite"
                 >
                   <div className="border-forest/20 mt-7 border-t pt-6">
-                    {matchedProduct && matchedBatch ? (
+                    {result ? (
                       <>
-                        <p className="bg-gold text-forest mb-5 inline-block px-2.5 py-1 font-mono text-xs font-semibold tracking-[0.2em] uppercase">
-                          Active Batch Record
-                        </p>
+                        {result.status === BATCH_STATUS.RECALLED ? (
+                          <div
+                            role="alert"
+                            className="border-error/40 bg-error-bg text-error mb-5 space-y-1.5 border p-4 text-sm"
+                          >
+                            <p className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.18em] uppercase">
+                              <AlertTriangle className="size-4" aria-hidden />
+                              Recalled Batch Notice
+                            </p>
+                            <p>{result.recallNotice}</p>
+                          </div>
+                        ) : result.status === BATCH_STATUS.SUPERSEDED ? (
+                          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+                            <p className="border-forest/25 bg-champagne text-forest inline-block border px-2.5 py-1 font-mono text-xs font-semibold tracking-[0.2em] uppercase">
+                              Previous batch
+                            </p>
+                            {result.currentBatchNo ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setValue(result.currentBatchNo!)
+                                  void performLookup(result.currentBatchNo!, true)
+                                }}
+                                className="text-forest hover:text-bronze font-mono text-xs underline underline-offset-4"
+                              >
+                                View current batch ({result.currentBatchNo})
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <p className="bg-gold text-forest mb-5 inline-block px-2.5 py-1 font-mono text-xs font-semibold tracking-[0.2em] uppercase">
+                            Active Batch Record
+                          </p>
+                        )}
+
+                        {result.pastBestBefore ? (
+                          <p className="border-forest/20 bg-champagne/60 text-sage mb-4 border px-3 py-2 text-xs">
+                            Note: This batch is past its best-before date (
+                            {result.bestBeforeDisplay}).
+                          </p>
+                        ) : null}
+
                         <dl className="divide-forest/15 divide-y font-mono text-[13px]">
                           <div className="flex justify-between gap-6 py-3">
                             <dt className="text-sage">Batch number</dt>
-                            <dd className="text-forest text-right break-all">
-                              {matchedBatch.batchNo}
-                            </dd>
+                            <dd className="text-forest text-right break-all">{result.batchNo}</dd>
                           </div>
                           <div className="flex justify-between gap-6 py-3">
                             <dt className="text-sage">Oil</dt>
                             <dd className="text-forest text-right">
                               <Link
-                                href={`/products/${matchedProduct.slug}`}
+                                href={`/products/${result.product.slug}`}
                                 className="link-underline pb-0.5"
                               >
-                                {matchedProduct.name}
+                                {result.product.name}
                               </Link>
+                              {result.variantSizeLabel ? ` (${result.variantSizeLabel})` : ''}
                             </dd>
                           </div>
                           <div className="flex justify-between gap-6 py-3">
                             <dt className="text-sage">Pressed on</dt>
-                            <dd className="text-forest text-right">
-                              {matchedBatch.pressedOnDisplay}
-                            </dd>
+                            <dd className="text-forest text-right">{result.pressedOnDisplay}</dd>
                           </div>
                           <div className="flex justify-between gap-6 py-3">
                             <dt className="text-sage">Best before</dt>
-                            <dd className="text-forest text-right">
-                              {matchedBatch.bestBeforeDisplay}
-                            </dd>
+                            <dd className="text-forest text-right">{result.bestBeforeDisplay}</dd>
                           </div>
-                          {labPresentation.status === 'verified' && labPresentation.reportUrl ? (
-                            <div className="flex justify-between gap-6 py-3">
-                              <dt className="text-sage">Lab report</dt>
-                              <dd className="text-right">
-                                <a
-                                  href={labPresentation.reportUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-forest hover:text-bronze inline-flex items-center gap-1.5 underline underline-offset-4"
-                                >
-                                  View PDF
-                                  <ExternalLink className="size-3.5" aria-hidden />
-                                </a>
-                              </dd>
-                            </div>
-                          ) : labPresentation.status === 'pending' ? (
+                          {canShowReport && result.labReportUrl ? (
+                            <>
+                              <div className="flex justify-between gap-6 py-3">
+                                <dt className="text-sage">Lab report</dt>
+                                <dd className="text-right">
+                                  <a
+                                    href={result.labReportUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-forest hover:text-bronze inline-flex items-center gap-1.5 underline underline-offset-4"
+                                  >
+                                    View PDF
+                                    <ExternalLink className="size-3.5" aria-hidden />
+                                  </a>
+                                </dd>
+                              </div>
+                              {result.labReportChecksum ? (
+                                <div className="flex justify-between gap-6 py-3">
+                                  <dt className="text-sage">Report SHA-256</dt>
+                                  <dd className="text-forest inline-flex items-center gap-1 text-right">
+                                    <ShieldCheck className="text-success size-3.5" aria-hidden />
+                                    <span>{result.labReportChecksum.slice(0, 12)}…</span>
+                                  </dd>
+                                </div>
+                              ) : null}
+                            </>
+                          ) : (
                             <div className="flex justify-between gap-6 py-3">
                               <dt className="text-sage">Lab report</dt>
                               <dd className="text-sage text-right">Lab report pending upload</dd>
                             </div>
-                          ) : null}
+                          )}
                         </dl>
                       </>
-                    ) : (
-                      <p className="text-sage text-sm">
-                        No active batch matched &ldquo;{submitted}&rdquo;. Check the code printed on
-                        your bottle label or view batches on each product page.
-                      </p>
-                    )}
+                    ) : notFoundMessage ? (
+                      <p className="text-sage text-sm">{notFoundMessage}</p>
+                    ) : null}
                   </div>
                 </motion.div>
               )}

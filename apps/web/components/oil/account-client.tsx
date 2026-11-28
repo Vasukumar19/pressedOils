@@ -43,6 +43,7 @@ export function AccountClient() {
   const [savingAddr, setSavingAddr] = useState(false)
 
   const [dpdpMode, setDpdpMode] = useState<'none' | 'export' | 'delete'>('none')
+  const [dpdpReviewAction, setDpdpReviewAction] = useState<'DELETE' | 'ANONYMISE'>('DELETE')
   const [dpdpBusy, setDpdpBusy] = useState(false)
 
   const loadOverview = useCallback(async () => {
@@ -162,7 +163,9 @@ export function AccountClient() {
         setStatusMessage('Your DPDP personal data export has been downloaded.')
         setDpdpMode('none')
       } else if (dpdpMode === 'delete') {
-        const { data, nextSessionToken } = await deleteDpdpCustomerAccount(verificationToken)
+        const { data, nextSessionToken } = await deleteDpdpCustomerAccount(verificationToken, {
+          reviewAction: dpdpReviewAction,
+        })
         if (nextSessionToken) setSessionToken(nextSessionToken)
         setOverview(null)
         setDpdpMode('none')
@@ -527,6 +530,32 @@ export function AccountClient() {
             Delete my account
           </button>
         </div>
+
+        {dpdpMode === 'delete' ? (
+          <div className="border-forest/15 bg-ivory/70 space-y-2 border p-4 text-xs">
+            <p className="text-forest font-semibold">
+              What should happen to your published reviews?
+            </p>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                name="dpdp-review-action"
+                checked={dpdpReviewAction === 'DELETE'}
+                onChange={() => setDpdpReviewAction('DELETE')}
+              />
+              <span>Delete my reviews permanently</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                name="dpdp-review-action"
+                checked={dpdpReviewAction === 'ANONYMISE'}
+                onChange={() => setDpdpReviewAction('ANONYMISE')}
+              />
+              <span>Keep my reviews anonymised as &ldquo;Verified Customer&rdquo;</span>
+            </label>
+          </div>
+        ) : null}
 
         {dpdpMode !== 'none' ? (
           <MobileOtpPanel

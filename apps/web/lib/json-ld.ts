@@ -67,6 +67,17 @@ export function buildProductJsonLd(product: PublicProductDto, options: ProductJs
       itemCondition: 'https://schema.org/NewCondition',
       url: productUrl,
     })),
+    ...(product.reviewSummary && product.reviewSummary.reviewCount > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: product.reviewSummary.averageRating.toFixed(1),
+            reviewCount: product.reviewSummary.reviewCount,
+            bestRating: '5',
+            worstRating: '1',
+          },
+        }
+      : {}),
     additionalProperty,
   }
 }

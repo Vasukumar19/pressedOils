@@ -9,7 +9,8 @@ import { Navbar } from '@/components/oil/navbar'
 import { Eyebrow } from '@/components/oil/primitives'
 import { ProductGallery } from '@/components/oil/product-gallery'
 import { ProductPurchase } from '@/components/oil/product-purchase'
-import { fetchPublicProductBySlug, fetchPublicSettings } from '@/lib/api'
+import { ProductReviewsSection } from '@/components/oil/product-reviews-section'
+import { fetchProductReviews, fetchPublicProductBySlug, fetchPublicSettings } from '@/lib/api'
 import { CartProvider } from '@/lib/cart'
 import { getAllowedReportDomains, isStorefrontProdRuntime } from '@/lib/env'
 import { buildProductJsonLd } from '@/lib/json-ld'
@@ -42,9 +43,22 @@ export async function generateMetadata({
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
 
-  const [product, settings] = await Promise.all([
+  const [product, settings, reviews] = await Promise.all([
     fetchPublicProductBySlug(slug),
     fetchPublicSettings(),
+    fetchProductReviews(slug, 1, 6).catch(() => ({
+      summary: {
+        averageRating: 0,
+        reviewCount: 0,
+        ratingCounts: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+      },
+      items: [],
+      page: 1,
+      pageSize: 6,
+      total: 0,
+      policySummary:
+        'Only customers with a verified delivered or picked-up order can submit a review.',
+    })),
   ])
 
   if (!product) {
@@ -186,6 +200,12 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
               ) : null}
             </div>
           </div>
+
+          <ProductReviewsSection
+            slug={product.slug}
+            productName={product.name}
+            initialReviews={reviews}
+          />
         </div>
       </main>
       <Footer settings={settings} />
