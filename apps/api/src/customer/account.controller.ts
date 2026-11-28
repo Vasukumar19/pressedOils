@@ -22,6 +22,8 @@ import {
   type CancelRequestResponseDto,
   type CustomerAddressDto,
   type CustomerProfileDto,
+  createVerifiedReviewSchema,
+  type CreateVerifiedReviewDto,
   type DpdpActionRequestDto,
   dpdpActionRequestSchema,
   type DpdpDeleteResponseDto,
@@ -32,11 +34,14 @@ import {
   saveCustomerAddressSchema,
   type UpdateCustomerProfileDto,
   updateCustomerProfileSchema,
+  updateVerifiedReviewSchema,
+  type UpdateVerifiedReviewDto,
 } from '@pressedoils/shared'
 import type { Response } from 'express'
 import { CartSessionService } from '../cart/cart-session.service'
 import { getRealClientIp } from '../common/client-ip'
 import { ZodValidationPipe } from '../common/zod-validation.pipe'
+import { TrustService } from '../trust/trust.service'
 import { CustomerAccountService } from './customer-account.service'
 import { CustomerAuthGuard, type CustomerAuthedRequest } from './customer-auth.guard'
 import { CustomerSessionService } from './customer-session.service'
@@ -50,6 +55,7 @@ export class AccountController {
     private readonly customerAccountService: CustomerAccountService,
     private readonly customerSessionService: CustomerSessionService,
     private readonly cartSessionService: CartSessionService,
+    private readonly trustService: TrustService,
   ) {}
 
   @Get('me')
@@ -195,5 +201,51 @@ export class AccountController {
     })
     this.customerSessionService.clearSessionCookie(res)
     return outcome
+  }
+
+  @Get('orders/:orderNumber/reviews')
+  @SkipThrottle()
+  @ApiOperation({
+    summary: 'List verified-buyer review eligibility for all items in a customer order',
+  })
+  async getOrderReviews(
+    @Req() req: CustomerAuthedRequest,
+    @Param('orderNumber', new ZodValidationPipe(orderNumberSchema)) orderNumber: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader('Cache-Control', 'no-store')
+    return this.trustService.getCustomerOrderReviews(req.customerAuth!.customerId, orderNumber)
+  }
+
+  @Post('reviews')
+  @HttpCode(201)
+  @SkipThrottle()
+  @ApiOperation({ summary: 'Submit a verified-buyer review for a delivered/picked-up order item' })
+  async createReview(
+    @Req() req: CustomerAuthedRequest,
+    @Body(new ZodValidationPipe(createVerifiedReviewSchema)) body: CreateVerifiedReviewDto,
+  ) {
+    return this.trustService.createVerifiedReview(
+      req.customerAuth!.customerId,
+      body,
+      getRealClientIp(req),
+    )
+  }
+
+  @Patch('reviews/:id')
+  @HttpCode(200)
+  @SkipThrottle()
+  @ApiOperation({ summary: 'Edit a submitted review within the 14-day edit window' })
+  async updateReview(
+    @Req() req: CustomerAuthedRequest,
+    @Param('id', new ParseUUIDPipe()) reviewId: string,
+    @Body(new ZodValidationPipe(updateVerifiedReviewSchema)) body: UpdateVerifiedReviewDto,
+  ) {
+    return this.trustService.updateVerifiedReview(
+      req.customerAuth!.customerId,
+      reviewId,
+      body,
+      getRealClientIp(req),
+    )
   }
 }

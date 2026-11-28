@@ -19,6 +19,7 @@ import { QueueModule } from './queue/queue.module'
 import { RedisModule } from './redis/redis.module'
 import { ResilientThrottlerStorage } from './redis/resilient-throttler.storage'
 import { SettingsModule } from './settings/settings.module'
+import { TrustModule } from './trust/trust.module'
 import { WebhooksModule } from './webhooks/webhooks.module'
 
 @Module({
@@ -75,6 +76,7 @@ import { WebhooksModule } from './webhooks/webhooks.module'
     WebhooksModule,
     OrdersModule,
     AdminModule,
+    TrustModule,
   ],
   providers: [
     {

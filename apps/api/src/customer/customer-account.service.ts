@@ -51,6 +51,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { OpsAlertService } from '../queue/ops-alert.service'
 import { ResilientThrottlerStorage } from '../redis/resilient-throttler.storage'
 import { SettingsService } from '../settings/settings.service'
+import { TrustService } from '../trust/trust.service'
 import { CustomerSessionService } from './customer-session.service'
 import type { Response } from 'express'
 
@@ -121,6 +122,7 @@ export class CustomerAccountService {
     private readonly notificationsService: NotificationsService,
     private readonly opsAlertService: OpsAlertService,
     private readonly throttlerStorage: ResilientThrottlerStorage,
+    private readonly trustService: TrustService,
   ) {}
 
   private getHashSecret(): string {
@@ -807,6 +809,32 @@ export class CustomerAccountService {
         where: { customer_id: customer.id },
         data: { dpdp_restricted: true },
       })
+
+      const reviewAction = input.dto.reviewAction ?? 'DELETE'
+      if (reviewAction === 'ANONYMISE') {
+        await tx.review.updateMany({
+          where: { customer_id: customer.id },
+          data: {
+            customer_id: null,
+            author_display: 'Verified Customer',
+            verified_city: null,
+          },
+        })
+      } else {
+        const customerReviews = await tx.review.findMany({
+          where: { customer_id: customer.id },
+          select: { product_id: true },
+        })
+        if (customerReviews.length > 0) {
+          await tx.review.deleteMany({
+            where: { customer_id: customer.id },
+          })
+          const affectedProductIds = Array.from(new Set(customerReviews.map((r) => r.product_id)))
+          for (const productId of affectedProductIds) {
+            await this.trustService.recomputeProductRatingAggregate(tx, productId)
+          }
+        }
+      }
     })
 
     const { smsNotified, emailNotified } =

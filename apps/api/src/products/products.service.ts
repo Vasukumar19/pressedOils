@@ -112,6 +112,12 @@ export class ProductsService {
               lab_tested_on: true,
             },
           },
+          rating_aggregate: {
+            select: {
+              review_count: true,
+              average_rating_bps: true,
+            },
+          },
         },
       })
 

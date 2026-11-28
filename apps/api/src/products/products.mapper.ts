@@ -37,6 +37,10 @@ export interface CatalogProductRecord {
     lab_report_url: string | null
     lab_tested_on: Date | null
   }>
+  rating_aggregate?: {
+    review_count: number
+    average_rating_bps: number
+  } | null
 }
 
 export interface CachedCatalogVariant {
@@ -65,6 +69,7 @@ export interface CachedCatalogProduct {
   }>
   variants: CachedCatalogVariant[]
   currentBatch: PublicBatchDto | null
+  reviewSummary: { averageRating: number; reviewCount: number } | null
 }
 
 export interface VariantAvailabilityRecord {
@@ -119,6 +124,13 @@ export function mapCatalogProduct(row: CatalogProductRecord): CachedCatalogProdu
       mrpPaise: v.mrp_paise,
     })),
     currentBatch: mapPublicBatch(row.batches[0]),
+    reviewSummary:
+      row.rating_aggregate && row.rating_aggregate.review_count > 0
+        ? {
+            averageRating: Number((row.rating_aggregate.average_rating_bps / 100).toFixed(2)),
+            reviewCount: row.rating_aggregate.review_count,
+          }
+        : null,
   }
 }
 
@@ -176,6 +188,7 @@ export function mapPublicProduct(
           labTestedOnDisplay: catalog.currentBatch.labTestedOnDisplay,
         }
       : null,
+    reviewSummary: catalog.reviewSummary,
   }
 }
 
