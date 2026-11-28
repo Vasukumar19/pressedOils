@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, Post, Req, Res } from '@nestjs/common'
+import { Body, Controller, Headers, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common'
 import { ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { SkipThrottle } from '@nestjs/throttler'
 import {
@@ -17,6 +17,10 @@ import { z } from 'zod'
 import { CartSessionService } from '../cart/cart-session.service'
 import { getRealClientIp } from '../common/client-ip'
 import { ZodValidationPipe } from '../common/zod-validation.pipe'
+import {
+  type CustomerAuthedRequest,
+  OptionalCustomerAuthGuard,
+} from '../customer/customer-auth.guard'
 import { CheckoutRateLimitService } from './checkout-rate-limit.service'
 import { CheckoutService } from './checkout.service'
 
@@ -32,6 +36,7 @@ export class CheckoutController {
   @Post()
   @HttpCode(201)
   @SkipThrottle()
+  @UseGuards(OptionalCustomerAuthGuard)
   @ApiOperation({
     summary:
       'Place a COD/Pay-at-store order or initialize an Online payment with 15-minute stock reservation',
@@ -67,7 +72,7 @@ export class CheckoutController {
     @Body(new ZodValidationPipe(checkoutRequestSchema)) body: CheckoutRequest,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Headers('x-cart-session') sessionTokenHeader: string | undefined,
-    @Req() req: Request,
+    @Req() req: CustomerAuthedRequest,
     @Res({ passthrough: true }) res: Response,
   ): Promise<CheckoutResponseDto> {
     const ip = getRealClientIp(req)
@@ -81,6 +86,7 @@ export class CheckoutController {
     return this.checkoutService.createOrder(body, idempotencyKey, {
       ip,
       sessionId: session.sessionId,
+      customerAuth: req.customerAuth,
     })
   }
 

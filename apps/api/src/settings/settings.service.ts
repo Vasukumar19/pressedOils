@@ -13,7 +13,7 @@ import { env } from '../env'
 import { PrismaService } from '../prisma/prisma.service'
 import { RedisService } from '../redis/redis.service'
 
-const SETTINGS_CACHE_KEY = 'settings:public:v5'
+const SETTINGS_CACHE_KEY = 'settings:public:v6'
 const SETTINGS_CACHE_TTL_SECONDS = 5
 
 const PUBLIC_SETTING_KEY_LIST = [
@@ -28,6 +28,7 @@ const PUBLIC_SETTING_KEY_LIST = [
   SETTING_KEYS.AUTO_CONFIRM_PAID_ORDERS,
   SETTING_KEYS.STORE_INFO,
   SETTING_KEYS.REQUIRE_LAB_REPORT_FOR_ACTIVATION,
+  SETTING_KEYS.DPDP_RETENTION_CONFIG,
 ]
 
 export interface InternalPricingSettings {
@@ -51,6 +52,7 @@ export interface InternalPricingSettings {
   legalPagesApproved: boolean
   dpdpPolicyVersion: string
   autoConfirmPaidOrders: boolean
+  dpdpRetentionDays: number
   fssaiNumber: string
   supportEmail: string
   supportPhone: string
@@ -133,6 +135,7 @@ export class SettingsService {
         const autoConfirmCfg = byKey.get(SETTING_KEYS.AUTO_CONFIRM_PAID_ORDERS)
         const store = byKey.get(SETTING_KEYS.STORE_INFO)
         const labReq = byKey.get(SETTING_KEYS.REQUIRE_LAB_REPORT_FOR_ACTIVATION)
+        const dpdpRetentionCfg = byKey.get(SETTING_KEYS.DPDP_RETENTION_CONFIG)
 
         const freeShippingThresholdPaise =
           typeof freeShipCfg?.thresholdPaise === 'number'
@@ -190,6 +193,11 @@ export class SettingsService {
               : env.LEGAL_PRIVACY_VERSION,
           autoConfirmPaidOrders:
             typeof autoConfirmCfg?.enabled === 'boolean' ? autoConfirmCfg.enabled : true,
+          dpdpRetentionDays:
+            typeof dpdpRetentionCfg?.retentionDays === 'number' &&
+            dpdpRetentionCfg.retentionDays >= 30
+              ? dpdpRetentionCfg.retentionDays
+              : env.DPDP_DEFAULT_RETENTION_DAYS,
           fssaiNumber: typeof store?.fssaiNumber === 'string' ? store.fssaiNumber : 'TODO(owner)',
           supportEmail:
             typeof store?.supportEmail === 'string' ? store.supportEmail : 'TODO(owner)',

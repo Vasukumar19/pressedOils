@@ -35,10 +35,16 @@ function purposeLabelForSms(purpose: OtpPurpose): string {
   switch (purpose) {
     case OTP_PURPOSE.COD_CHECKOUT:
       return 'COD verification'
+    case OTP_PURPOSE.ACCOUNT_LOGIN:
+      return 'account sign-in'
     case OTP_PURPOSE.ORDER_TRACKING:
       return 'order tracking'
     case OTP_PURPOSE.PICKUP_CODE_REISSUE:
       return 'pickup code'
+    case OTP_PURPOSE.DPDP_EXPORT:
+      return 'data export'
+    case OTP_PURPOSE.DPDP_DELETE:
+      return 'account deletion'
   }
 }
 

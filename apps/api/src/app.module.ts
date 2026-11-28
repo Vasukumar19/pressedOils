@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler'
 import { LoggerModule } from 'nestjs-pino'
 import { CartModule } from './cart/cart.module'
 import { CheckoutModule } from './checkout/checkout.module'
+import { CustomerModule } from './customer/customer.module'
 import { ThrottlerIpGuard } from './common/throttler-ip.guard'
 import { env } from './env'
 import { HealthModule } from './health/health.module'
@@ -63,6 +64,7 @@ import { WebhooksModule } from './webhooks/webhooks.module'
     SettingsModule,
     CartModule,
     OtpModule,
+    CustomerModule,
     CheckoutModule,
     WebhooksModule,
     OrdersModule,

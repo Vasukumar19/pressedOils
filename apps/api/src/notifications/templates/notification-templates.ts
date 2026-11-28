@@ -30,12 +30,16 @@ function renderBrandedEmailShell(input: {
   heading: string
   preheader: string
   bodyHtml: string
+  trackingLinkUrl?: string | null
 }): string {
   const brand = escapeHtml(input.brandName)
   const heading = escapeHtml(input.heading)
   const preheader = escapeHtml(input.preheader)
   const supEmail = escapeHtml(input.supportEmail)
   const supPhone = escapeHtml(input.supportPhone)
+  const trackingCta = input.trackingLinkUrl
+    ? `<p style="margin:20px 0 0;"><a href="${escapeHtml(input.trackingLinkUrl)}" style="display:inline-block;background-color:${BRAND_COLORS.champagne};border:1px solid ${BRAND_COLORS.gold};color:${BRAND_COLORS.forest};padding:10px 18px;text-decoration:none;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;font-weight:600;">Track your order</a></p>`
+    : ''
 
   return `<!doctype html>
 <html lang="en">
@@ -60,6 +64,7 @@ function renderBrandedEmailShell(input: {
             <td style="padding:28px;">
               <h1 style="margin:0 0 16px;color:${BRAND_COLORS.forest};font-family:'Cormorant Garamond',Georgia,serif;font-size:26px;font-weight:500;line-height:1.2;">${heading}</h1>
               ${input.bodyHtml}
+              ${trackingCta}
             </td>
           </tr>
           <tr>
@@ -83,6 +88,7 @@ export interface CustomerTemplateInput {
   orderNumber: string
   totalFormatted?: string
   trackingUrl?: string | null
+  trackingLinkUrl?: string | null
   pickupLocationName?: string | null
   pickupAddress?: string | null
   pickupHours?: string | null
@@ -120,13 +126,14 @@ export function buildCustomerNotificationTemplate(
       const totalLine = input.totalFormatted ? ` (${input.totalFormatted})` : ''
       const heading = isPickup ? `Store pickup order confirmed` : `Order ${ord} confirmed`
       const smsBody = `${b}: Your order ${ord}${totalLine} is confirmed.${pickupNote}`
-      const emailText = `Thank you for ordering with ${b}.\n\nOrder number: ${ord}${totalLine}\n${isPickup ? `Pickup store: ${input.pickupLocationName}\nWe'll send your pickup code when your order is ready.` : 'We are preparing your freshly milled oil batch for dispatch.'}`
+      const emailText = `Thank you for ordering with ${b}.\n\nOrder number: ${ord}${totalLine}\n${isPickup ? `Pickup store: ${input.pickupLocationName}\nWe'll send your pickup code when your order is ready.` : 'We are preparing your freshly milled oil batch for dispatch.'}${input.trackingLinkUrl ? `\nTrack order: ${input.trackingLinkUrl}` : ''}`
       const emailHtml = renderBrandedEmailShell({
         brandName: b,
         supportEmail: input.supportEmail,
         supportPhone: input.supportPhone,
         heading,
         preheader: `Order ${ord} is confirmed`,
+        trackingLinkUrl: input.trackingLinkUrl,
         bodyHtml: `
           <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Thank you for choosing <strong>${escapeHtml(b)}</strong>.</p>
           <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Order <strong style="font-family:monospace;">${escapeHtml(ord)}</strong>${escapeHtml(totalLine)} is confirmed.</p>
@@ -170,6 +177,7 @@ export function buildCustomerNotificationTemplate(
         supportPhone: input.supportPhone,
         heading: `Order ${ord} packed`,
         preheader: `Your order ${ord} is packed`,
+        trackingLinkUrl: input.trackingLinkUrl,
         bodyHtml: `<p style="margin:0;font-size:15px;line-height:1.6;">Your order <strong style="font-family:monospace;">${escapeHtml(ord)}</strong> is securely packed and queued for dispatch.</p>`,
       })
       return {
@@ -194,6 +202,7 @@ export function buildCustomerNotificationTemplate(
         supportPhone: input.supportPhone,
         heading: `Order ${ord} shipped`,
         preheader: `Order ${ord} is on the way`,
+        trackingLinkUrl: input.trackingLinkUrl,
         bodyHtml: `
           <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Great news — your order <strong style="font-family:monospace;">${escapeHtml(ord)}</strong> is on its way.</p>
           ${
@@ -242,6 +251,7 @@ export function buildCustomerNotificationTemplate(
         supportPhone: input.supportPhone,
         heading: isReissue ? `New pickup code for ${ord}` : `Order ${ord} is ready for pickup`,
         preheader: `Pickup code ${code} — collect by ${lastDate}`,
+        trackingLinkUrl: input.trackingLinkUrl,
         bodyHtml: `
           <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">${
             isReissue
@@ -405,6 +415,37 @@ export function buildOtpSmsTemplate(input: {
       var2: String(input.ttlMinutes),
       var3: input.purposeLabel,
     },
+  }
+}
+
+export function buildAccountDeletedTemplate(input: {
+  brandName: string
+  supportEmail: string
+  supportPhone: string
+}) {
+  const b = input.brandName
+  const smsBody = `${b}: Your account personal details have been deleted per DPDP Act request. Thank you.`
+  const emailText = `Your ${b} customer account deletion request is complete.\n\nSaved addresses and login sessions have been removed, and your phone and email are added to our suppression list so you won't receive marketing messages.\nTax/accounting order records required by Indian law remain restricted and will be scrubbed automatically once the retention period ends.`
+  const emailHtml = renderBrandedEmailShell({
+    brandName: b,
+    supportEmail: input.supportEmail,
+    supportPhone: input.supportPhone,
+    heading: 'Your account deletion is complete',
+    preheader: `${b} DPDP account deletion confirmation`,
+    bodyHtml: `
+      <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Your ${escapeHtml(b)} profile has been anonymized, your saved addresses have been deleted, and all active sign-in sessions have been revoked.</p>
+      <p style="margin:0;font-size:13px;line-height:1.6;color:${BRAND_COLORS.sage};">Your contact identifiers remain suppressed against marketing outreach. Statutory order records required under Indian tax/accounting rules remain access-restricted until automatic scheduled purge.</p>`,
+  })
+
+  return {
+    templateId: 'account-deleted-v1',
+    templateVersion: NOTIFICATION_TEMPLATE_VERSION,
+    dltTemplateKey: 'ORDER_UPDATE' as DltTemplateKey,
+    smsBody,
+    smsVariables: { var1: b, var2: 'account', var3: 'deleted' },
+    emailSubject: `${b} — Account deletion completed`,
+    emailHtml,
+    emailText,
   }
 }
 

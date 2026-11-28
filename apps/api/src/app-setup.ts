@@ -17,6 +17,9 @@ export function buildOpenApiConfig() {
     .addTag('cart', 'Server cart validation, pricing, coupons, and fulfilment checks')
     .addTag('checkout', 'Checkout, inventory reservations, COD, and Razorpay verification')
     .addTag('otp', 'Rate-limited Indian mobile OTP verification and Turnstile protection')
+    .addTag('auth', 'Passwordless mobile OTP account login and HttpOnly session lifecycle')
+    .addTag('account', 'Customer profile, saved addresses, order history, and DPDP self-service')
+    .addTag('track', 'Rate-limited guest order tracking and OTP-unlocked order receipts')
     .addTag('orders', 'Customer order pickup code reissue')
     .addTag('webhooks', 'Verified payment and notification provider webhooks')
     .addTag('pincode', 'Delivery serviceability, TAT, COD, and shipping fees')
@@ -64,7 +67,7 @@ export function configureApp(app: INestApplication, currentEnv: Env): void {
       callback(null, currentEnv.CORS_ORIGINS.includes(origin))
     },
     credentials: false,
-    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'OPTIONS'],
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
       'Idempotency-Key',

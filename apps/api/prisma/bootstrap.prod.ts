@@ -83,6 +83,7 @@ async function bootstrapProd() {
       },
       { key: SETTING_KEYS.REQUIRE_LAB_REPORT_FOR_ACTIVATION, value: { enabled: true } },
       { key: SETTING_KEYS.AUTO_CONFIRM_PAID_ORDERS, value: { enabled: true } },
+      { key: SETTING_KEYS.DPDP_RETENTION_CONFIG, value: { retentionDays: 2920 } },
     ]
 
     for (const s of defaultSettings) {

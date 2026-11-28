@@ -4,6 +4,7 @@ import { ALERT_SEVERITY } from '@pressedoils/shared'
 import { Worker } from 'bullmq'
 import { Logger as PinoLogger } from 'nestjs-pino'
 import { CheckoutService } from './checkout/checkout.service'
+import { CustomerAccountService } from './customer/customer-account.service'
 import { env } from './env'
 import { NotificationsService } from './notifications/notifications.service'
 import { OpsAlertService } from './queue/ops-alert.service'
@@ -33,6 +34,7 @@ async function bootstrapWorker(): Promise<void> {
 
   const logger = new Logger('BullMqWorker')
   const checkoutService = app.get(CheckoutService)
+  const customerAccountService = app.get(CustomerAccountService)
   const notificationsService = app.get(NotificationsService)
   const queueService = app.get(QueueService)
   const opsAlertService = app.get(OpsAlertService)
@@ -63,6 +65,9 @@ async function bootstrapWorker(): Promise<void> {
       }
       if (job.name === MAINTENANCE_JOB_NAMES.PROVIDER_HEALTH_CHECK) {
         return notificationsService.runProviderHealthAndBalanceCheck()
+      }
+      if (job.name === MAINTENANCE_JOB_NAMES.DPDP_RETENTION_PURGE) {
+        return customerAccountService.purgeExpiredDpdpOrderPii()
       }
       logger.warn({ event: 'UNKNOWN_MAINTENANCE_JOB', name: job.name, jobId: job.id })
       return { skipped: true }

@@ -45,6 +45,7 @@ export class OwnerSettingsService {
     if (dto.cod) keysToRead.push(SETTING_KEYS.COD_CONFIG)
     if (dto.legalPages) keysToRead.push(SETTING_KEYS.LEGAL_PAGES_CONFIG)
     if (dto.autoConfirmPaidOrders) keysToRead.push(SETTING_KEYS.AUTO_CONFIRM_PAID_ORDERS)
+    if (dto.dpdpRetention) keysToRead.push(SETTING_KEYS.DPDP_RETENTION_CONFIG)
 
     await this.prisma.$transaction(async (tx) => {
       const existing = await tx.setting.findMany({
@@ -245,6 +246,27 @@ export class OwnerSettingsService {
             entity_id: SETTING_KEYS.AUTO_CONFIRM_PAID_ORDERS,
             before: (prevAutoConfirm ?? undefined) as Prisma.InputJsonValue | undefined,
             after: nextAutoConfirm as Prisma.InputJsonValue,
+          },
+        })
+      }
+
+      if (dto.dpdpRetention) {
+        const prevRet = existingMap.get(SETTING_KEYS.DPDP_RETENTION_CONFIG) ?? null
+        const nextRet = { retentionDays: dto.dpdpRetention.retentionDays }
+
+        await tx.setting.upsert({
+          where: { key: SETTING_KEYS.DPDP_RETENTION_CONFIG },
+          update: { value: nextRet },
+          create: { key: SETTING_KEYS.DPDP_RETENTION_CONFIG, value: nextRet },
+        })
+        await tx.auditLog.create({
+          data: {
+            admin_id: owner.id,
+            action: 'UPDATE_DPDP_RETENTION_SETTING',
+            entity: 'setting',
+            entity_id: SETTING_KEYS.DPDP_RETENTION_CONFIG,
+            before: (prevRet ?? undefined) as Prisma.InputJsonValue | undefined,
+            after: nextRet as Prisma.InputJsonValue,
           },
         })
       }

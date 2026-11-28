@@ -44,6 +44,7 @@ import {
   isProductionRuntime,
   ORDER_STATUS,
   type OrderStatus,
+  OTP_CONSTANTS,
   OTP_PURPOSE,
   PAYMENT_METHOD,
   type PaymentStatus,
@@ -54,6 +55,7 @@ import {
 } from '@pressedoils/shared'
 import { CartRateLimitService } from '../cart/cart-rate-limit.service'
 import { SingleFlight } from '../common/single-flight'
+import type { ActiveCustomerAuth } from '../customer/customer-session.service'
 import { env } from '../env'
 import { OtpService } from '../otp/otp.service'
 import { PincodeService } from '../pincode/pincode.service'
@@ -146,7 +148,7 @@ export class CheckoutService {
   async createOrder(
     dto: CheckoutRequest,
     idempotencyKeyHeader: string | undefined,
-    context: { ip: string; sessionId: string },
+    context: { ip: string; sessionId: string; customerAuth?: ActiveCustomerAuth },
   ): Promise<CheckoutResponseDto> {
     const idempotencyKey = idempotencyKeyHeader?.trim()
     if (!idempotencyKey || !IDEMPOTENCY_KEY_REGEX.test(idempotencyKey)) {
@@ -165,7 +167,7 @@ export class CheckoutService {
     dto: CheckoutRequest,
     idempotencyKey: string,
     requestHash: string,
-    context: { ip: string; sessionId: string },
+    context: { ip: string; sessionId: string; customerAuth?: ActiveCustomerAuth },
   ): Promise<CheckoutResponseDto> {
     const now = new Date()
 
@@ -316,12 +318,21 @@ export class CheckoutService {
 
           // Pre-submit OTP verification gate strictly for COD / Pay-at-store orders (online stays frictionless)
           if (dto.paymentMethod === PAYMENT_METHOD.COD) {
-            await this.otpService.consumeVerificationTokenInTx(tx, {
-              token: dto.phoneVerificationToken,
-              phone: dto.contact.phone,
-              purpose: OTP_PURPOSE.COD_CHECKOUT,
-              sessionId: context.sessionId,
-            })
+            const recentlyVerifiedViaAccountSession =
+              !dto.phoneVerificationToken &&
+              Boolean(context.customerAuth) &&
+              context.customerAuth!.phone === dto.contact.phone &&
+              Date.now() - context.customerAuth!.sessionCreatedAt.getTime() <=
+                OTP_CONSTANTS.VERIFICATION_TOKEN_TTL_MINUTES * 60_000
+
+            if (!recentlyVerifiedViaAccountSession) {
+              await this.otpService.consumeVerificationTokenInTx(tx, {
+                token: dto.phoneVerificationToken,
+                phone: dto.contact.phone,
+                purpose: OTP_PURPOSE.COD_CHECKOUT,
+                sessionId: context.sessionId,
+              })
+            }
           }
 
           // Lock all variant rows in deterministic sorted UUID order to prevent deadlocks
@@ -561,18 +572,40 @@ export class CheckoutService {
             }
           } else {
             const addr = dto.address!
-            await tx.address.create({
-              data: {
-                customer_id: customerId,
-                name: addr.name.trim(),
-                phone: addr.phone,
-                line1: addr.line1.trim(),
-                line2: addr.line2?.trim() ?? null,
-                city: addr.city.trim(),
-                state: addr.state.trim(),
-                pincode: addr.pincode,
-              },
-            })
+            if (
+              dto.saveAddress &&
+              context.customerAuth &&
+              context.customerAuth.phone === dto.contact.phone
+            ) {
+              const dupAddress = await tx.address.findFirst({
+                where: {
+                  customer_id: customerId,
+                  line1: addr.line1.trim(),
+                  pincode: addr.pincode,
+                },
+                select: { id: true },
+              })
+              if (!dupAddress) {
+                const existingCount = await tx.address.count({
+                  where: { customer_id: customerId },
+                })
+                if (existingCount < 10) {
+                  await tx.address.create({
+                    data: {
+                      customer_id: customerId,
+                      name: addr.name.trim(),
+                      phone: addr.phone,
+                      line1: addr.line1.trim(),
+                      line2: addr.line2?.trim() ?? null,
+                      city: addr.city.trim(),
+                      state: addr.state.trim(),
+                      pincode: addr.pincode,
+                      is_default: existingCount === 0,
+                    },
+                  })
+                }
+              }
+            }
             addressSnapshot = {
               mode: 'DELIVERY',
               name: addr.name.trim(),

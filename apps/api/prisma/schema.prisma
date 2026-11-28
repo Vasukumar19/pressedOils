@@ -140,16 +140,19 @@ model Batch {
 }
 
 model Customer {
-  id               String    @id @default(uuid())
+  id               String            @id @default(uuid())
   name             String
-  phone            String    @unique
+  phone            String            @unique
   email            String?
-  consent_given_at DateTime? @db.Timestamptz(3)
-  deleted_at       DateTime? @db.Timestamptz(3)
-  created_at       DateTime  @default(now()) @db.Timestamptz(3)
-  updated_at       DateTime  @updatedAt @db.Timestamptz(3)
+  verified_email   String?
+  email_verified_at DateTime?        @db.Timestamptz(3)
+  consent_given_at DateTime?         @db.Timestamptz(3)
+  deleted_at       DateTime?         @db.Timestamptz(3)
+  created_at       DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at       DateTime          @updatedAt @db.Timestamptz(3)
   addresses        Address[]
   orders           Order[]
+  sessions         CustomerSession[]
 
   @@map("customers")
 }
@@ -164,6 +167,7 @@ model Address {
   city        String
   state       String
   pincode     String
+  is_default  Boolean  @default(false)
   created_at  DateTime @default(now()) @db.Timestamptz(3)
   updated_at  DateTime @updatedAt @db.Timestamptz(3)
   customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
@@ -211,9 +215,12 @@ model Order {
   pickup_code_last_sent_at   DateTime?                @db.Timestamptz(3)
   picked_up_at               DateTime?                @db.Timestamptz(3)
   phone_verified_at          DateTime?                @db.Timestamptz(3)
-  dpdp_consent_at            DateTime?                @db.Timestamptz(3)
-  dpdp_policy_version      String?
-  marketing_consent        Boolean                  @default(false)
+  dpdp_consent_at           DateTime?                @db.Timestamptz(3)
+  dpdp_policy_version       String?
+  dpdp_restricted           Boolean                  @default(false)
+  dpdp_scrubbed_at          DateTime?                @db.Timestamptz(3)
+  cancellation_requested_at DateTime?                @db.Timestamptz(3)
+  marketing_consent         Boolean                  @default(false)
   needs_attention          Boolean                  @default(false)
   refunded_paise           Int                      @default(0)
   failed_payment_attempts  Int                      @default(0)
@@ -241,6 +248,7 @@ model Order {
   @@index([pickup_location_id])
   @@index([needs_attention, created_at])
   @@index([payment_method, order_status, created_at])
+  @@index([dpdp_restricted, dpdp_scrubbed_at, created_at])
   @@map("orders")
 }
 
@@ -519,4 +527,32 @@ model PhoneVerificationToken {
   @@index([phone_hash, purpose])
   @@index([expires_at])
   @@map("phone_verification_tokens")
+}
+
+model CustomerSession {
+  id                  String    @id @default(uuid())
+  customer_id         String
+  token_hash          String    @unique
+  expires_at          DateTime  @db.Timestamptz(3)
+  absolute_expires_at DateTime  @db.Timestamptz(3)
+  last_seen_at        DateTime  @default(now()) @db.Timestamptz(3)
+  revoked_at          DateTime? @db.Timestamptz(3)
+  ip_hash             String?
+  user_agent          String?
+  created_at          DateTime  @default(now()) @db.Timestamptz(3)
+  customer            Customer  @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+
+  @@index([customer_id, revoked_at])
+  @@index([expires_at])
+  @@map("customer_sessions")
+}
+
+model PhoneSuppression {
+  phone_hash      String   @id
+  masked_phone    String
+  reason          String
+  source_provider String
+  created_at      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("phone_suppressions")
 }

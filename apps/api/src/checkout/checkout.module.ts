@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common'
 import { CartModule } from '../cart/cart.module'
+import { CustomerModule } from '../customer/customer.module'
 import { OtpModule } from '../otp/otp.module'
 import { PincodeModule } from '../pincode/pincode.module'
 import { ProductsModule } from '../products/products.module'
@@ -11,7 +12,7 @@ import { CheckoutService } from './checkout.service'
 import { PaymentGatewayService } from './payment-gateway.service'
 
 @Module({
-  imports: [PincodeModule, SettingsModule, ProductsModule, CartModule, OtpModule],
+  imports: [PincodeModule, SettingsModule, ProductsModule, CartModule, OtpModule, CustomerModule],
   controllers: [CheckoutController],
   providers: [
     PaymentGatewayService,

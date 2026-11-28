@@ -378,6 +378,275 @@
         "tags": ["otp"]
       }
     },
+    "/api/auth/otp/send": {
+      "post": {
+        "operationId": "AuthController_sendOtp",
+        "parameters": [
+          {
+            "name": "x-cart-session",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OTP issued cleanly"
+          },
+          "400": {
+            "description": "Invalid Indian mobile or CAPTCHA required"
+          },
+          "429": {
+            "description": "Cooldown or hourly limit exceeded"
+          }
+        },
+        "summary": "Send a 6-digit Indian mobile OTP for passwordless sign-in, COD verification, order tracking, pickup reissue, or DPDP self-service",
+        "tags": ["auth"]
+      }
+    },
+    "/api/auth/otp/verify": {
+      "post": {
+        "operationId": "AuthController_verifyOtpAndLogin",
+        "parameters": [
+          {
+            "name": "x-cart-session",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed in; __Host-pressedoils_session cookie issued"
+          }
+        },
+        "summary": "Verify mobile OTP, auto-create/sign-in customer account via HttpOnly __Host- cookie, and attach guest orders for that phone",
+        "tags": ["auth"]
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Revoke current customer session and clear __Host- cookie",
+        "tags": ["auth"]
+      }
+    },
+    "/api/auth/logout-all": {
+      "post": {
+        "operationId": "AuthController_logoutAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Revoke all active login sessions for this customer across all devices",
+        "tags": ["auth"]
+      }
+    },
+    "/api/account/me": {
+      "get": {
+        "operationId": "AccountController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get authenticated customer profile, saved addresses, and order history",
+        "tags": ["account"]
+      }
+    },
+    "/api/account/profile": {
+      "patch": {
+        "operationId": "AccountController_updateProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Update customer name or optional email (resetting email verification until verified)",
+        "tags": ["account"]
+      }
+    },
+    "/api/account/addresses": {
+      "post": {
+        "operationId": "AccountController_createAddress",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Create a saved delivery address",
+        "tags": ["account"]
+      }
+    },
+    "/api/account/addresses/{id}": {
+      "patch": {
+        "operationId": "AccountController_updateAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Update a saved delivery address belonging to signed-in customer",
+        "tags": ["account"]
+      },
+      "delete": {
+        "operationId": "AccountController_deleteAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Delete a saved delivery address belonging to signed-in customer",
+        "tags": ["account"]
+      }
+    },
+    "/api/account/orders/{orderNumber}": {
+      "get": {
+        "operationId": "AccountController_getOrderDetail",
+        "parameters": [
+          {
+            "name": "orderNumber",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Get full order detail and printable non-tax-invoice summary for signed-in customer",
+        "tags": ["account"]
+      }
+    },
+    "/api/account/orders/{orderNumber}/cancel-request": {
+      "post": {
+        "operationId": "AccountController_requestCancel",
+        "parameters": [
+          {
+            "name": "orderNumber",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Record customer cancellation request for an unshipped order and notify owner via operational alert",
+        "tags": ["account"]
+      }
+    },
+    "/api/account/dpdp/export": {
+      "post": {
+        "operationId": "AccountController_exportData",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Personal data export payload"
+          }
+        },
+        "summary": "Direct DPDP personal data JSON download (requires fresh DPDP_EXPORT OTP)",
+        "tags": ["account"]
+      }
+    },
+    "/api/account/dpdp/delete": {
+      "post": {
+        "operationId": "AccountController_deleteAccount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "DPDP account deletion (requires fresh DPDP_DELETE OTP; blocks while orders or refunds remain open)",
+        "tags": ["account"]
+      }
+    },
+    "/api/track/lookup": {
+      "post": {
+        "operationId": "TrackController_lookup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Order summary found"
+          },
+          "404": {
+            "description": "Uniform not-found response for missing order or wrong phone"
+          }
+        },
+        "summary": "Rate-limited guest order lookup (returns redacted timeline/items until OTP-verified or signed in)",
+        "tags": ["track"]
+      }
+    },
+    "/api/track/verify-otp": {
+      "post": {
+        "operationId": "TrackController_verifyTrackingOtp",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Unlock full order receipt, pickup info, and totals on /track using an ORDER_TRACKING OTP verification token",
+        "tags": ["track"]
+      }
+    },
+    "/api/track/cancel-request": {
+      "post": {
+        "operationId": "TrackController_cancelRequest",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "OTP-verified guest order cancellation request from /track",
+        "tags": ["track"]
+      }
+    },
     "/api/checkout": {
       "post": {
         "operationId": "CheckoutController_createCheckout",
@@ -944,6 +1213,18 @@
     {
       "name": "otp",
       "description": "Rate-limited Indian mobile OTP verification and Turnstile protection"
+    },
+    {
+      "name": "auth",
+      "description": "Passwordless mobile OTP account login and HttpOnly session lifecycle"
+    },
+    {
+      "name": "account",
+      "description": "Customer profile, saved addresses, order history, and DPDP self-service"
+    },
+    {
+      "name": "track",
+      "description": "Rate-limited guest order tracking and OTP-unlocked order receipts"
     },
     {
       "name": "orders",

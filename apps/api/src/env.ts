@@ -131,6 +131,10 @@ const envSchema = z
     RAZORPAY_KEY_SECRET: z.string().trim().min(1).optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
     OTP_HMAC_SECRET: z.string().trim().min(16).optional(),
+    CUSTOMER_SESSION_HMAC_SECRET: z.string().trim().min(16).optional(),
+    TRACKING_TOKEN_HMAC_SECRET: z.string().trim().min(16).optional(),
+    STOREFRONT_URL: z.string().trim().url().optional(),
+    DPDP_DEFAULT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(2920),
     SMS_PROVIDER: z.enum(['msg91', 'mock']).optional(),
     EMAIL_PROVIDER: z.enum(['resend', 'mock']).optional(),
     ALLOW_MOCK_NOTIFICATIONS: z.enum(['true', 'false']).default('false'),
@@ -162,6 +166,9 @@ const envSchema = z
     PAYMENT_GATEWAY: data.PAYMENT_GATEWAY ?? (data.APP_ENV === 'production' ? 'razorpay' : 'mock'),
     SMS_PROVIDER: data.SMS_PROVIDER ?? (data.APP_ENV === 'production' ? 'msg91' : 'mock'),
     EMAIL_PROVIDER: data.EMAIL_PROVIDER ?? (data.APP_ENV === 'production' ? 'resend' : 'mock'),
+    STOREFRONT_URL: (
+      data.STOREFRONT_URL ?? (data.APP_ENV === 'production' ? undefined : 'http://localhost:3000')
+    )?.replace(/\/+$/, ''),
   }))
   .superRefine((data, ctx) => {
     const isProdTarget = data.APP_ENV === 'production' || data.IS_PRODUCTION_DB === 'true'
@@ -217,6 +224,27 @@ const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['OTP_HMAC_SECRET'],
           message: 'OTP_HMAC_SECRET is required in production',
+        })
+      }
+      if (!data.CUSTOMER_SESSION_HMAC_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['CUSTOMER_SESSION_HMAC_SECRET'],
+          message: 'CUSTOMER_SESSION_HMAC_SECRET is required in production',
+        })
+      }
+      if (!data.TRACKING_TOKEN_HMAC_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['TRACKING_TOKEN_HMAC_SECRET'],
+          message: 'TRACKING_TOKEN_HMAC_SECRET is required in production',
+        })
+      }
+      if (!data.STOREFRONT_URL) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['STOREFRONT_URL'],
+          message: 'STOREFRONT_URL is required in production for tracking links and CSRF checks',
         })
       }
 

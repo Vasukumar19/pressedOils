@@ -14,6 +14,7 @@ import {
   isProductionRuntime,
   NOTIFICATION_CHANNEL,
 } from '@pressedoils/shared'
+import { buildSignedTrackingUrl } from '../customer/tracking-token.util'
 import { env } from '../env'
 import { PrismaService } from '../prisma/prisma.service'
 import { OpsAlertService } from '../queue/ops-alert.service'
@@ -33,6 +34,7 @@ import {
   type SmsTransport,
 } from './notification.types'
 import {
+  buildAccountDeletedTemplate,
   buildCustomerNotificationTemplate,
   buildOtpSmsTemplate,
   buildOwnerAlertTemplate,
@@ -111,6 +113,10 @@ export class NotificationsService {
     }
 
     const settings = await this.settingsService.getInternalPricingSettings()
+    const trackingLinkUrl =
+      order.customer.phone && !order.dpdp_restricted
+        ? buildSignedTrackingUrl(order.order_number, order.customer.phone)
+        : null
     const rendered = buildCustomerNotificationTemplate({
       event: payload.event,
       brandName: settings.brandName,
@@ -119,6 +125,7 @@ export class NotificationsService {
       orderNumber: order.order_number,
       totalFormatted: formatPaiseToInr(order.total_paise),
       trackingUrl: payload.trackingUrl ?? order.tracking_url,
+      trackingLinkUrl,
       pickupLocationName: order.pickup_location?.name ?? null,
       pickupAddress: order.pickup_location?.address ?? null,
       pickupHours: order.pickup_location?.hours ?? null,
@@ -231,6 +238,87 @@ export class NotificationsService {
     if (errors.length > 0) {
       throw new Error(`Notification delivery incomplete: ${errors.join('; ')}`)
     }
+  }
+
+  /**
+   * Sends DPDP account deletion confirmation via SMS + Email strictly using transient in-memory
+   * contact details (writing ONLY masked recipients in notifications log).
+   */
+  async deliverAccountDeletedConfirmation(input: {
+    customerId: string
+    phone: string | null
+    email: string | null
+  }): Promise<{ smsNotified: boolean; emailNotified: boolean }> {
+    const settings = await this.settingsService.getInternalPricingSettings()
+    const rendered = buildAccountDeletedTemplate({
+      brandName: settings.brandName,
+      supportEmail: settings.supportEmail,
+      supportPhone: settings.supportPhone,
+    })
+
+    let smsNotified = false
+    let emailNotified = false
+
+    if (input.phone && !input.phone.startsWith('deleted_')) {
+      try {
+        await this.deliverSingleChannel({
+          idempotencyKey: `dpdp:deleted:SMS:${input.customerId}`,
+          orderId: null,
+          channel: NOTIFICATION_CHANNEL.SMS,
+          event: 'ACCOUNT_DELETED',
+          templateId: rendered.templateId,
+          templateVersion: rendered.templateVersion,
+          providerName: this.smsTransport.providerName,
+          maskedRecipient: maskPhone(input.phone),
+          payloadSummary: { event: 'ACCOUNT_DELETED', templateVersion: rendered.templateVersion },
+          executeSend: () =>
+            this.smsTransport.send({
+              toPhone: input.phone!,
+              dltTemplateKey: rendered.dltTemplateKey,
+              textBody: rendered.smsBody,
+              variables: rendered.smsVariables,
+            }),
+        })
+        smsNotified = true
+      } catch (err) {
+        this.logger.warn({
+          event: 'DPDP_DELETE_SMS_FAILED',
+          error: err instanceof Error ? err.message : 'unknown',
+        })
+      }
+    }
+
+    if (input.email) {
+      try {
+        await this.deliverSingleChannel({
+          idempotencyKey: `dpdp:deleted:EMAIL:${input.customerId}`,
+          orderId: null,
+          channel: NOTIFICATION_CHANNEL.EMAIL,
+          event: 'ACCOUNT_DELETED',
+          templateId: rendered.templateId,
+          templateVersion: rendered.templateVersion,
+          providerName: this.emailTransport.providerName,
+          maskedRecipient: maskEmail(input.email),
+          payloadSummary: { event: 'ACCOUNT_DELETED', templateVersion: rendered.templateVersion },
+          executeSend: () =>
+            this.emailTransport.send({
+              to: input.email!,
+              subject: rendered.emailSubject,
+              html: rendered.emailHtml,
+              text: rendered.emailText,
+              tags: [{ name: 'event', value: 'ACCOUNT_DELETED' }],
+            }),
+        })
+        emailNotified = true
+      } catch (err) {
+        this.logger.warn({
+          event: 'DPDP_DELETE_EMAIL_FAILED',
+          error: err instanceof Error ? err.message : 'unknown',
+        })
+      }
+    }
+
+    return { smsNotified, emailNotified }
   }
 
   /**

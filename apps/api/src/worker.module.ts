@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import { LoggerModule } from 'nestjs-pino'
 import { CartModule } from './cart/cart.module'
 import { CheckoutModule } from './checkout/checkout.module'
+import { CustomerModule } from './customer/customer.module'
 import { env } from './env'
 import { NotificationsModule } from './notifications/notifications.module'
 import { OtpModule } from './otp/otp.module'
@@ -30,6 +31,7 @@ import { SettingsModule } from './settings/settings.module'
     CartModule,
     OtpModule,
     CheckoutModule,
+    CustomerModule,
   ],
 })
 export class WorkerModule {}

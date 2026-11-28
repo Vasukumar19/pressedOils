@@ -138,6 +138,15 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
           opts: { ...DEFAULT_QUEUE_JOB_OPTIONS, attempts: 2 },
         },
       ),
+      this.maintenanceQueue.upsertJobScheduler(
+        REPEATABLE_SCHEDULER_IDS.DPDP_RETENTION_DAILY,
+        { pattern: '15 3 * * *' }, // Daily 03:15 UTC (08:45 IST) DPDP retention PII purge
+        {
+          name: MAINTENANCE_JOB_NAMES.DPDP_RETENTION_PURGE,
+          data: {},
+          opts: { ...DEFAULT_QUEUE_JOB_OPTIONS, attempts: 3 },
+        },
+      ),
     ])
 
     this.logger.log('Registered repeatable BullMQ maintenance job schedulers')
