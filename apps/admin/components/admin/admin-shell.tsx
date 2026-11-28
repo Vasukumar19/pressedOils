@@ -17,6 +17,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Overview' },
   { href: '/products', label: 'Products & Stock' },
   { href: '/orders', label: 'Orders' },
+  { href: '/reviews', label: 'Reviews', perm: ADMIN_PERMISSIONS.REVIEWS_FLAG },
   { href: '/coupons', label: 'Coupons', perm: ADMIN_PERMISSIONS.COUPONS_MANAGE },
   { href: '/pincodes', label: 'Pincodes', perm: ADMIN_PERMISSIONS.PINCODES_MANAGE },
   { href: '/settings', label: 'Settings & Staff', perm: ADMIN_PERMISSIONS.SETTINGS_MANAGE },

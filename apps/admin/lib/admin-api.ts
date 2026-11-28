@@ -337,6 +337,64 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify({ setCurrent }),
     }),
+  recallBatch: (batchId: string, reason: string) =>
+    adminFetch<{ recalled: true; batchId: string; batchNo: string }>(`batches/${batchId}/recall`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  listReviews: (params: URLSearchParams) =>
+    adminFetch<{
+      total: number
+      page: number
+      pageSize: number
+      items: Array<{
+        id: string
+        productId: string
+        productName: string
+        productSlug: string
+        orderNumber: string
+        rating: number
+        body: string
+        authorDisplay: string
+        verifiedCity: string | null
+        sizeLabel: string
+        status: 'PUBLISHED' | 'HELD' | 'HIDDEN'
+        holdReasons: string[]
+        hideReasonCode: string | null
+        hideNote: string | null
+        hiddenAt: string | null
+        hiddenByEmail: string | null
+        flaggedAt: string | null
+        flagReason: string | null
+        flaggedByEmail: string | null
+        isIncentivised: boolean
+        editedAt: string | null
+        ownerReply: string | null
+        ownerReplyAt: string | null
+        ownerReplyEditedAt: string | null
+        createdAt: string
+      }>
+    }>(`reviews?${params.toString()}`),
+  flagReview: (id: string, reason: string) =>
+    adminFetch<{ flagged: true; flaggedAt: string }>(`reviews/${id}/flag`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  approveReview: (id: string) =>
+    adminFetch<{ status: 'PUBLISHED' }>(`reviews/${id}/approve`, { method: 'POST' }),
+  hideReview: (
+    id: string,
+    body: { reasonCode: 'ABUSE' | 'SPAM' | 'PERSONAL_DATA' | 'OFF_TOPIC'; note: string },
+  ) =>
+    adminFetch<{ status: 'HIDDEN' }>(`reviews/${id}/hide`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  replyToReview: (id: string, reply: string) =>
+    adminFetch<{ ownerReply: string; ownerReplyAt: string }>(`reviews/${id}/reply`, {
+      method: 'POST',
+      body: JSON.stringify({ reply }),
+    }),
   listFlaggedReviews: () =>
     adminFetch<
       Array<{
