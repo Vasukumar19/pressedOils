@@ -78,15 +78,19 @@ model Product {
 }
 
 model ProductImage {
-  id         String   @id @default(uuid())
-  product_id String
-  url        String
-  alt        String
-  sort_order Int      @default(0)
-  created_at DateTime @default(now()) @db.Timestamptz(3)
-  product    Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  id              String       @id @default(uuid())
+  product_id      String
+  asset_id        String?
+  url             String
+  responsive_urls Json?
+  alt             String
+  sort_order      Int          @default(0)
+  created_at      DateTime     @default(now()) @db.Timestamptz(3)
+  product         Product      @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  asset           UploadAsset? @relation(fields: [asset_id], references: [id], onDelete: SetNull)
 
   @@index([product_id, sort_order])
+  @@index([asset_id])
   @@map("product_images")
 }
 
@@ -114,24 +118,30 @@ model Variant {
 }
 
 model Batch {
-  id                  String      @id @default(uuid())
-  product_id          String
-  variant_id          String?
-  batch_no            String
-  pressed_on          DateTime    @db.Date
-  best_before         DateTime    @db.Date
-  lab_report_url      String?
-  lab_report_key      String?
-  lab_report_checksum String?
-  lab_tested_on       DateTime?   @db.Date
-  is_current          Boolean     @default(false)
-  is_active           Boolean     @default(true)
-  locked_at           DateTime?   @db.Timestamptz(3)
-  created_at          DateTime    @default(now()) @db.Timestamptz(3)
-  updated_at          DateTime    @updatedAt @db.Timestamptz(3)
-  product             Product     @relation(fields: [product_id], references: [id], onDelete: Restrict)
-  variant             Variant?    @relation(fields: [variant_id], references: [id], onDelete: Restrict)
-  order_items         OrderItem[]
+  id                    String       @id @default(uuid())
+  product_id            String
+  variant_id            String?
+  batch_no              String
+  pressed_on            DateTime     @db.Date
+  best_before           DateTime     @db.Date
+  lab_report_asset_id   String?
+  lab_report_url        String?
+  lab_report_key        String?
+  lab_report_checksum   String?
+  lab_tested_on         DateTime?    @db.Date
+  draft_note            String?
+  is_current            Boolean      @default(false)
+  is_active             Boolean      @default(true)
+  published_at          DateTime?    @db.Timestamptz(3)
+  published_by_admin_id String?
+  locked_at             DateTime?    @db.Timestamptz(3)
+  created_at            DateTime     @default(now()) @db.Timestamptz(3)
+  updated_at            DateTime     @updatedAt @db.Timestamptz(3)
+  product               Product      @relation(fields: [product_id], references: [id], onDelete: Restrict)
+  variant               Variant?     @relation(fields: [variant_id], references: [id], onDelete: Restrict)
+  lab_report_asset      UploadAsset? @relation(fields: [lab_report_asset_id], references: [id], onDelete: SetNull)
+  published_by_admin    Admin?       @relation(fields: [published_by_admin_id], references: [id], onDelete: SetNull)
+  order_items           OrderItem[]
 
   @@unique([product_id, batch_no])
   @@index([batch_no])
@@ -344,18 +354,25 @@ model Refund {
 }
 
 model StockMovement {
-  id         String   @id @default(uuid())
-  variant_id String
-  delta      Int
-  reason     String
-  order_id   String?
-  actor      String
-  created_at DateTime @default(now()) @db.Timestamptz(3)
-  variant    Variant  @relation(fields: [variant_id], references: [id], onDelete: Restrict)
-  order      Order?   @relation(fields: [order_id], references: [id], onDelete: SetNull)
+  id                   String    @id @default(uuid())
+  variant_id           String
+  delta                Int
+  reason               String
+  order_id             String?
+  actor                String
+  created_by_admin_id  String?
+  needs_review         Boolean   @default(false)
+  reviewed_by_admin_id String?
+  reviewed_at          DateTime? @db.Timestamptz(3)
+  created_at           DateTime  @default(now()) @db.Timestamptz(3)
+  variant              Variant   @relation(fields: [variant_id], references: [id], onDelete: Restrict)
+  order                Order?    @relation(fields: [order_id], references: [id], onDelete: SetNull)
+  created_by_admin     Admin?    @relation("StockMovementAuthor", fields: [created_by_admin_id], references: [id], onDelete: SetNull)
+  reviewed_by_admin    Admin?    @relation("StockMovementReviewer", fields: [reviewed_by_admin_id], references: [id], onDelete: SetNull)
 
   @@index([variant_id, created_at])
   @@index([order_id])
+  @@index([needs_review, reviewed_at, created_at])
   @@map("stock_movements")
 }
 
@@ -430,18 +447,104 @@ model Setting {
 }
 
 model Admin {
-  id                String     @id @default(uuid())
-  email             String     @unique
-  password_hash     String?
-  must_set_password Boolean    @default(true)
-  role              AdminRole  @default(STAFF)
-  totp_secret       String?
-  is_active         Boolean    @default(true)
-  created_at        DateTime   @default(now()) @db.Timestamptz(3)
-  updated_at        DateTime   @updatedAt @db.Timestamptz(3)
-  audit_logs        AuditLog[]
+  id                    String            @id @default(uuid())
+  email                 String            @unique
+  password_hash         String?
+  must_set_password     Boolean           @default(true)
+  role                  AdminRole         @default(STAFF)
+  totp_secret           String?
+  totp_secret_enc       String?
+  totp_enabled_at       DateTime?         @db.Timestamptz(3)
+  totp_last_used_step   Int?
+  failed_login_attempts Int               @default(0)
+  locked_until          DateTime?         @db.Timestamptz(3)
+  last_login_at         DateTime?         @db.Timestamptz(3)
+  is_active             Boolean           @default(true)
+  created_at            DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at            DateTime          @updatedAt @db.Timestamptz(3)
+  audit_logs            AuditLog[]
+  sessions              AdminSession[]
+  invites               AdminInvite[]
+  backup_codes          AdminBackupCode[]
+  upload_assets         UploadAsset[]
+  published_batches     Batch[]
+  stock_movements       StockMovement[]   @relation("StockMovementAuthor")
+  reviewed_movements    StockMovement[]   @relation("StockMovementReviewer")
 
   @@map("admins")
+}
+
+model AdminSession {
+  id                  String    @id @default(uuid())
+  admin_id            String
+  token_hash          String    @unique
+  expires_at          DateTime  @db.Timestamptz(3)
+  absolute_expires_at DateTime  @db.Timestamptz(3)
+  step_up_verified_at DateTime? @db.Timestamptz(3)
+  last_seen_at        DateTime  @default(now()) @db.Timestamptz(3)
+  revoked_at          DateTime? @db.Timestamptz(3)
+  ip_hash             String?
+  user_agent          String?
+  created_at          DateTime  @default(now()) @db.Timestamptz(3)
+  admin               Admin     @relation(fields: [admin_id], references: [id], onDelete: Cascade)
+
+  @@index([admin_id, revoked_at])
+  @@index([expires_at])
+  @@map("admin_sessions")
+}
+
+model AdminInvite {
+  id                  String    @id @default(uuid())
+  admin_id            String
+  token_hash          String    @unique
+  expires_at          DateTime  @db.Timestamptz(3)
+  consumed_at         DateTime? @db.Timestamptz(3)
+  created_by_admin_id String?
+  created_at          DateTime  @default(now()) @db.Timestamptz(3)
+  admin               Admin     @relation(fields: [admin_id], references: [id], onDelete: Cascade)
+
+  @@index([admin_id, consumed_at])
+  @@index([expires_at])
+  @@map("admin_invites")
+}
+
+model AdminBackupCode {
+  id         String    @id @default(uuid())
+  admin_id   String
+  code_hash  String
+  used_at    DateTime? @db.Timestamptz(3)
+  created_at DateTime  @default(now()) @db.Timestamptz(3)
+  admin      Admin     @relation(fields: [admin_id], references: [id], onDelete: Cascade)
+
+  @@index([admin_id, used_at])
+  @@map("admin_backup_codes")
+}
+
+model UploadAsset {
+  id                   String         @id @default(uuid())
+  kind                 String
+  status               String
+  quarantine_key       String         @unique
+  public_key           String?        @unique
+  public_url           String?
+  responsive_urls      Json?
+  alt_text             String?
+  sanitized_filename   String
+  mime_type            String
+  byte_size            Int
+  sha256_hex           String?
+  width                Int?
+  height               Int?
+  uploaded_by_admin_id String?
+  promoted_at          DateTime?      @db.Timestamptz(3)
+  created_at           DateTime       @default(now()) @db.Timestamptz(3)
+  uploaded_by_admin    Admin?         @relation(fields: [uploaded_by_admin_id], references: [id], onDelete: SetNull)
+  product_images       ProductImage[]
+  batches              Batch[]
+
+  @@index([status, created_at])
+  @@index([uploaded_by_admin_id])
+  @@map("upload_assets")
 }
 
 model AuditLog {

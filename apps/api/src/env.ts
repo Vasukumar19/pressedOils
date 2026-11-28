@@ -1,6 +1,7 @@
 import 'dotenv/config'
 import { indianPhoneSchema } from '@pressedoils/shared'
 import { z } from 'zod'
+import { isValidIpOrCidr } from './common/ip-cidr.util'
 
 const emailListSchema = z
   .string()
@@ -160,6 +161,41 @@ const envSchema = z
     SMS_LOW_BALANCE_THRESHOLD: z.coerce.number().int().min(0).default(500),
     SENTRY_DSN: z.string().trim().url().optional(),
     LEGAL_PRIVACY_VERSION: z.string().trim().min(1).default('2026-11-draft-v1'),
+    ADMIN_ORIGIN: z.string().trim().url().optional(),
+    ADMIN_SESSION_HMAC_SECRET: z.string().trim().min(16).optional(),
+    ADMIN_TOTP_ENCRYPTION_KEY: z
+      .string()
+      .trim()
+      .regex(/^[0-9a-fA-F]{64}$/, 'ADMIN_TOTP_ENCRYPTION_KEY must be 64 hex chars (32 bytes)')
+      .optional(),
+    ADMIN_INVITE_HMAC_SECRET: z.string().trim().min(16).optional(),
+    ADMIN_IP_ALLOWLIST: z
+      .string()
+      .default('')
+      .transform((raw) =>
+        raw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      )
+      .refine((entries) => entries.every(isValidIpOrCidr), {
+        message: 'Every ADMIN_IP_ALLOWLIST entry must be a valid IPv4/IPv6 address or CIDR range',
+      }),
+    ADMIN_SESSION_IDLE_MINUTES: z.coerce.number().int().min(15).max(1440).default(240),
+    ADMIN_SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(72).default(12),
+    ADMIN_STEP_UP_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
+    UPLOAD_STORAGE_PROVIDER: z.enum(['s3', 'local']).optional(),
+    UPLOAD_MAX_IMAGE_BYTES: z.coerce.number().int().min(65536).max(20_971_520).default(5_242_880),
+    UPLOAD_MAX_PDF_BYTES: z.coerce.number().int().min(65536).max(52_428_800).default(10_485_760),
+    STOCK_ADJUST_REVIEW_THRESHOLD: z.coerce.number().int().min(1).max(10_000).default(50),
+    S3_BUCKET: z.string().trim().min(1).optional(),
+    S3_REGION: z.string().trim().min(1).default('auto'),
+    S3_ENDPOINT: z.string().trim().url().optional(),
+    S3_ACCESS_KEY_ID: z.string().trim().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().trim().min(1).optional(),
+    ASSET_CDN_ORIGIN: z.string().trim().url().optional(),
+    LOCAL_UPLOAD_DIR: z.string().trim().min(1).optional(),
+    REVALIDATE_SECRET: z.string().trim().min(8).optional(),
   })
   .transform((data) => ({
     ...data,
@@ -169,6 +205,12 @@ const envSchema = z
     STOREFRONT_URL: (
       data.STOREFRONT_URL ?? (data.APP_ENV === 'production' ? undefined : 'http://localhost:3000')
     )?.replace(/\/+$/, ''),
+    ADMIN_ORIGIN: (
+      data.ADMIN_ORIGIN ?? (data.APP_ENV === 'production' ? undefined : 'http://localhost:3001')
+    )?.replace(/\/+$/, ''),
+    UPLOAD_STORAGE_PROVIDER:
+      data.UPLOAD_STORAGE_PROVIDER ?? (data.APP_ENV === 'production' ? 's3' : 'local'),
+    ASSET_CDN_ORIGIN: data.ASSET_CDN_ORIGIN?.replace(/\/+$/, ''),
   }))
   .superRefine((data, ctx) => {
     const isProdTarget = data.APP_ENV === 'production' || data.IS_PRODUCTION_DB === 'true'
@@ -204,7 +246,84 @@ const envSchema = z
       })
     }
 
+    if (isProdTarget && data.UPLOAD_STORAGE_PROVIDER === 'local') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['UPLOAD_STORAGE_PROVIDER'],
+        message:
+          'Local upload storage handler cannot be used when APP_ENV=production or IS_PRODUCTION_DB=true',
+      })
+    }
+
     if (data.APP_ENV === 'production') {
+      if (!data.ADMIN_ORIGIN) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ADMIN_ORIGIN'],
+          message: 'ADMIN_ORIGIN is required in production',
+        })
+      }
+      if (!data.ADMIN_SESSION_HMAC_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ADMIN_SESSION_HMAC_SECRET'],
+          message: 'ADMIN_SESSION_HMAC_SECRET is required in production',
+        })
+      }
+      if (!data.ADMIN_TOTP_ENCRYPTION_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ADMIN_TOTP_ENCRYPTION_KEY'],
+          message: 'ADMIN_TOTP_ENCRYPTION_KEY (64 hex chars) is required in production',
+        })
+      }
+      if (!data.ADMIN_INVITE_HMAC_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ADMIN_INVITE_HMAC_SECRET'],
+          message: 'ADMIN_INVITE_HMAC_SECRET is required in production',
+        })
+      }
+      if (!data.S3_BUCKET || !data.S3_ACCESS_KEY_ID || !data.S3_SECRET_ACCESS_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['S3_BUCKET'],
+          message:
+            'S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are required in production',
+        })
+      }
+      if (!data.ASSET_CDN_ORIGIN) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ASSET_CDN_ORIGIN'],
+          message: 'ASSET_CDN_ORIGIN is required in production on a separate cookie-less domain',
+        })
+      } else {
+        const assetUrl = new URL(data.ASSET_CDN_ORIGIN)
+        const assetHost = assetUrl.hostname.toLowerCase()
+        if (
+          !data.CDN_ALLOWED_HOSTS.some(
+            (allowed) => assetHost === allowed || assetHost.endsWith(`.${allowed}`),
+          )
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['CDN_ALLOWED_HOSTS'],
+            message: 'ASSET_CDN_ORIGIN host must be allowlisted in CDN_ALLOWED_HOSTS in production',
+          })
+        }
+        if (
+          (data.ADMIN_ORIGIN && assetUrl.origin === new URL(data.ADMIN_ORIGIN).origin) ||
+          (data.STOREFRONT_URL && assetUrl.origin === new URL(data.STOREFRONT_URL).origin)
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['ASSET_CDN_ORIGIN'],
+            message:
+              'ASSET_CDN_ORIGIN must use a dedicated cookie-less origin separate from ADMIN_ORIGIN and STOREFRONT_URL',
+          })
+        }
+      }
       if (!data.PICKUP_CODE_HMAC_SECRET) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

@@ -94,6 +94,60 @@ export const DPDP_DEFAULTS = {
   RETENTION_DAYS: 2920,
 } as const
 
+export const ADMIN_SESSION_CONSTANTS = {
+  COOKIE_NAME: '__Host-pressedoils_admin_session',
+  DEFAULT_IDLE_MINUTES: 4 * 60,
+  DEFAULT_ABSOLUTE_HOURS: 12,
+  DEFAULT_STEP_UP_MINUTES: 10,
+  MAX_FAILED_LOGIN_ATTEMPTS: 5,
+  BACKUP_CODE_COUNT: 10,
+  MIN_PASSWORD_LENGTH: 12,
+  OWNER_INVITE_TTL_HOURS: 24,
+  STAFF_INVITE_TTL_HOURS: 48,
+} as const
+
+export const UPLOAD_CONSTANTS = {
+  DEFAULT_MAX_IMAGE_BYTES: 5 * 1024 * 1024,
+  DEFAULT_MAX_PDF_BYTES: 10 * 1024 * 1024,
+  MAX_IMAGE_WIDTH: 2400,
+  MAX_IMAGE_HEIGHT: 2400,
+  WEB_IMAGE_WIDTHS: [800, 1600] as const,
+  ORPHAN_RETENTION_HOURS: 24,
+  ALLOWED_IMAGE_MIMES: ['image/jpeg', 'image/png', 'image/webp'] as const,
+  ALLOWED_PDF_MIMES: ['application/pdf'] as const,
+} as const
+
+const WEAK_ADMIN_PASSWORDS = new Set([
+  'password1234',
+  'password12345',
+  'admin1234567',
+  'admin12345678',
+  'qwerty123456',
+  '123456789012',
+  'letmein12345',
+  'welcome12345',
+  'pressedoils123',
+  'pressedoils1',
+  'changeme1234',
+])
+
+export function validateStrongAdminPassword(password: string): string | null {
+  if (password.length < ADMIN_SESSION_CONSTANTS.MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${ADMIN_SESSION_CONSTANTS.MIN_PASSWORD_LENGTH} characters long`
+  }
+  const lower = password.trim().toLowerCase()
+  if (WEAK_ADMIN_PASSWORDS.has(lower)) {
+    return 'Choose a stronger password that is not commonly guessed'
+  }
+  if (/^(.)\1+$/.test(password)) {
+    return 'Password cannot repeat a single character'
+  }
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return 'Password must include uppercase, lowercase, and numeric characters'
+  }
+  return null
+}
+
 export const NOTIFICATION_CHANNEL = {
   SMS: 'SMS',
   EMAIL: 'EMAIL',

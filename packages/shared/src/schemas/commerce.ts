@@ -450,6 +450,36 @@ export const ownerUpdateSettingsSchema = z
       })
       .strict()
       .optional(),
+    storeInfo: z
+      .object({
+        brandName: z.string().trim().min(2).max(120),
+        fssaiNumber: z.string().trim().min(4).max(40),
+        supportEmail: z.string().trim().email().max(160),
+        supportPhone: z.string().trim().min(8).max(30),
+        registeredAddress: z.string().trim().min(8).max(400),
+      })
+      .strict()
+      .optional(),
+    gstConfig: z
+      .object({
+        rateBps: z.number().int().min(0).max(2800),
+        includedInPrice: z.boolean(),
+        hsnCode: z.string().trim().min(4).max(16),
+      })
+      .strict()
+      .optional(),
+    defaultShippingPaise: z
+      .object({
+        amountPaise: paiseSchema,
+      })
+      .strict()
+      .optional(),
+    requireLabReportForActivation: z
+      .object({
+        enabled: z.boolean(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine(
@@ -461,7 +491,11 @@ export const ownerUpdateSettingsSchema = z
         v.cod ||
         v.legalPages ||
         v.autoConfirmPaidOrders ||
-        v.dpdpRetention,
+        v.dpdpRetention ||
+        v.storeInfo ||
+        v.gstConfig ||
+        v.defaultShippingPaise ||
+        v.requireLabReportForActivation,
       ),
     'At least one setting group must be provided',
   )

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ADMIN_PERMISSIONS,
+  ADMIN_ROLE,
+  adminStrongPasswordSchema,
+  adminUploadPresignSchema,
   canActivateProduct,
   canTransitionOrderStatus,
   cancelRequestSchema,
@@ -8,6 +12,7 @@ import {
   formatDateIndia,
   formatPaiseToInr,
   getIndiaDateYYMMDD,
+  hasAdminPermission,
   indianPhoneSchema,
   indianPincodeSchema,
   isPlaceholderUrl,
@@ -19,6 +24,7 @@ import {
   productListQuerySchema,
   productionImageUrlSchema,
   publicProductSchema,
+  requiresStepUpForPermissions,
   saveCustomerAddressSchema,
   shouldShowSampleDataBanner,
   trackLookupRequestSchema,
@@ -367,5 +373,45 @@ describe('order status transitions and checkout validation', () => {
     expect(cancelRequestSchema.parse({ reason: 'Ordered wrong bottle size' }).reason).toBe(
       'Ordered wrong bottle size',
     )
+  })
+
+  it('enforces Phase 9 RBAC permission map, strong passwords, and upload presign caps', () => {
+    expect(hasAdminPermission(ADMIN_ROLE.OWNER, ADMIN_PERMISSIONS.ORDERS_CANCEL)).toBe(true)
+    expect(hasAdminPermission(ADMIN_ROLE.STAFF, ADMIN_PERMISSIONS.ORDERS_FULFIL)).toBe(true)
+    expect(hasAdminPermission(ADMIN_ROLE.STAFF, ADMIN_PERMISSIONS.ORDERS_CANCEL)).toBe(false)
+    expect(hasAdminPermission(ADMIN_ROLE.STAFF, ADMIN_PERMISSIONS.PRODUCTS_PUBLISH)).toBe(false)
+    expect(hasAdminPermission(ADMIN_ROLE.STAFF, ADMIN_PERMISSIONS.BATCHES_PUBLISH)).toBe(false)
+    expect(requiresStepUpForPermissions([ADMIN_PERMISSIONS.ORDERS_REFUND])).toBe(true)
+    expect(requiresStepUpForPermissions([ADMIN_PERMISSIONS.ORDERS_FULFIL])).toBe(false)
+
+    expect(() => adminStrongPasswordSchema.parse('Short1!')).toThrow()
+    expect(() => adminStrongPasswordSchema.parse('Pressedoils123')).toThrow()
+    expect(adminStrongPasswordSchema.parse('ColdPress#Mill94')).toBe('ColdPress#Mill94')
+
+    expect(() =>
+      adminUploadPresignSchema.parse({
+        kind: 'IMAGE',
+        filename: 'bottle.jpg',
+        contentType: 'image/jpeg',
+        sizeBytes: 1024,
+      }),
+    ).toThrow()
+    expect(() =>
+      adminUploadPresignSchema.parse({
+        kind: 'LAB_PDF',
+        filename: 'lab.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: 20 * 1024 * 1024,
+      }),
+    ).toThrow()
+    expect(
+      adminUploadPresignSchema.parse({
+        kind: 'IMAGE',
+        filename: 'groundnut.webp',
+        contentType: 'image/webp',
+        sizeBytes: 100_000,
+        altText: 'Cold pressed groundnut oil glass bottle',
+      }).kind,
+    ).toBe('IMAGE')
   })
 })
