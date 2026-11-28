@@ -1,7 +1,7 @@
 # Operations Runbook — [YOUR BRAND]
 
 > Living operations reference updated as infrastructure is added across phases.
-> Last updated: Phase 7
+> Last updated: Phase 8
 
 ---
 
@@ -27,6 +27,7 @@
 | `alert: "unexpected-dashboard-refund"`                                                                                                   | `refund.processed` webhook arrives for an unshipped order without a prior internal `Refund` record   | Critical (Sentry + Queue + Email) | Verify physical parcel was NOT shipped; stock is NEVER auto-restored from refund webhooks. Call cancel/return-stock explicitly after physical verification.  |
 | `alert: "late-payment-oos-refund-failed"` / `"admin-refund-gateway-failed"` / `"admin-cancel-refund-failed"` / `"gateway-refund-failed"` | Automatic or admin-initiated Razorpay refund failed or `refund.failed` webhook arrived               | Critical (Sentry + Queue + Email) | Retry refund in Razorpay Dashboard or `/admin/orders/:id/refund` with a fresh `Idempotency-Key`.                                                             |
 | `alert: "worker-job-exhausted-*"`                                                                                                        | BullMQ worker job exhausted max backoff attempts (`5` or `3`)                                        | Critical (Sentry + Queue + Email) | Inspect failed job payload in `redis-queue` (`QUEUE_REDIS_URL`) and worker logs (`worker:start`).                                                            |
+| `alert: "customer-cancel-request-*"`                                                                                                     | Signed-in or OTP-verified customer submitted a cancellation request (`cancel-request`)               | Warning (Sentry + Queue + Email)  | Review order status in Admin / Ops; if unshipped, cancel & refund explicitly (customer self-cancel never alters stock or issues refunds automatically).      |
 
 ---
 
@@ -43,6 +44,13 @@
   - `sched-reconcile-recent-2m` (`*/2 * * * *`): Reconciles `PENDING_PAYMENT` orders aged `2m–60m` against Razorpay (batches of 50 with rate-limit pauses).
   - `sched-reconcile-aging-30m` (`*/30 * * * *`): Reconciles `PENDING_PAYMENT` orders aged `1h–24h` and expires abandoned uncaptured/unauthorized orders `> 24h`.
   - `sched-provider-health-30m` (`*/30 * * * *`): Checks Resend API & MSG91 balance (`SMS_LOW_BALANCE_THRESHOLD`) + BullMQ failed job backlog, firing grouped critical alerts cleanly.
+  - `sched-dpdp-retention-daily` (`30 2 * * *` / `0 3 * * *` UTC): Scrubs `address_snapshot` PII on `dpdp_restricted = true` closed orders past `dpdp_retention_config.retentionDays` (`2920` days default) without deleting immutable ledger rows.
+
+## Customer Accounts, Track Order & DPDP Self-Service (Phase 8)
+
+- **Cookie sessions (`__Host-pressedoils_session`)**: Issued ONLY via Next.js same-origin route proxies (`/api/auth/*`, `/api/account/*`, `/api/track/*`, `/api/checkout`, `/api/orders/pickup-code/reissue`). Stored in `customer_sessions` as HMAC-SHA256 digests (`CUSTOMER_SESSION_HMAC_SECRET`), using a `7-day` sliding expiration capped at `30 days` absolute lifetime. `CsrfOriginGuard` enforces `Origin`/`Referer` allowlists (`CORS_ORIGINS` + `STOREFRONT_URL`) alongside `SameSite=Lax`.
+- **Guest order tracking (`POST /api/track/lookup`)**: Multi-key rate limit (`10 / 15 min` per IP, `orderNumber`, and HMAC phone hash) plus Turnstile CAPTCHA after `>= 3` failures. Returns identical `404` for unknown order numbers and mismatched phones. Unauthenticated lookups (including `?token=` signed email CTA links) receive `REDACTED` data only (status, timeline, carrier tracking link, item names & quantities) until verified via `ORDER_TRACKING` OTP or signed-in owner session.
+- **DPDP Export & Erasure**: Export (`/api/account/dpdp/export`) and Delete (`/api/account/dpdp/delete`) require fresh single-use OTP tokens (`DPDP_EXPORT` / `DPDP_DELETE`). Deletion refuses execution (`409`) while any order is open, flagged `needs_attention`, or has a `PENDING` refund; on success it revokes all sessions, deletes saved addresses, adds hashed contact digests to `phone_suppressions` / `email_suppressions`, anonymizes `customers`, flags orders `dpdp_restricted = true`, and delivers confirmation via SMS + email.
 
 ## Notifications, OTP & Alert Routing (Phase 7)
 

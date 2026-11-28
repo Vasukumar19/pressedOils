@@ -105,6 +105,12 @@ _No owner actions required for Phase 0._
 - [ ] Supply or confirm the photo of the wooden press in action (Step 03 placeholder).
 - [ ] Supply or confirm the batch labelling photo (Step 06 placeholder).
 
+### Privacy, Customer Accounts & DPDP Self-Service (Phase 8 LAUNCH BLOCKERS)
+
+- [ ] **LAUNCH BLOCKER (DPDP Order Retention Period)**: Review the default `dpdp_retention_days` setting (`2920` days / ~8 years for Indian GST/tax statutory audit requirements) with your accountant/lawyer before launch and set the confirmed retention period in `dpdp_retention_config`.
+- [ ] Supply strong random production secrets (`>= 32` chars) for `CUSTOMER_SESSION_HMAC_SECRET` and `TRACKING_TOKEN_HMAC_SECRET`, and set the canonical HTTPS `STOREFRONT_URL` (e.g. `https://<storefront-domain>`). Note that Next.js proxies `/api/auth/*`, `/api/account/*`, `/api/track/*`, `/api/checkout`, and `/api/orders/pickup-code/reissue` same-origin so `__Host-pressedoils_session` stays `HttpOnly; Secure; SameSite=Lax; Path=/` with no `Domain` attribute.
+- [ ] Configure Cloudflare Turnstile keys (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) before launch so `/track` repeated-failure CAPTCHA protection and OTP SMS pumping gates work under live traffic.
+
 ---
 
 _This file is updated automatically at the end of each phase. Add items freely._
