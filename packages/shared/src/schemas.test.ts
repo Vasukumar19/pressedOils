@@ -4,15 +4,22 @@ import {
   ADMIN_ROLE,
   adminStrongPasswordSchema,
   adminUploadPresignSchema,
+  appendBatchCheckChar,
+  batchLookupQuerySchema,
   canActivateProduct,
   canTransitionOrderStatus,
   cancelRequestSchema,
   checkoutRequestSchema,
+  computeBatchCheckChar,
   computePublicAvailability,
+  createVerifiedReviewSchema,
+  detectReviewAutoHoldReasons,
   formatDateIndia,
+  formatDefaultReviewerName,
   formatPaiseToInr,
   getIndiaDateYYMMDD,
   hasAdminPermission,
+  hasValidBatchCheckChar,
   indianPhoneSchema,
   indianPincodeSchema,
   isPlaceholderUrl,
@@ -25,6 +32,7 @@ import {
   productionImageUrlSchema,
   publicProductSchema,
   requiresStepUpForPermissions,
+  REVIEW_HOLD_REASON,
   saveCustomerAddressSchema,
   shouldShowSampleDataBanner,
   trackLookupRequestSchema,
@@ -413,5 +421,52 @@ describe('order status transitions and checkout validation', () => {
         altText: 'Cold pressed groundnut oil glass bottle',
       }).kind,
     ).toBe('IMAGE')
+  })
+})
+
+describe('Phase 10 batch check-char & verified review helpers', () => {
+  it('computes and validates batch check characters deterministically', () => {
+    const withCheck = appendBatchCheckChar('PO-GN-202611')
+    expect(withCheck.startsWith('PO-GN-202611-')).toBe(true)
+    expect(hasValidBatchCheckChar(withCheck)).toBe(true)
+    const lastChar = withCheck.slice(-1)
+    const tampered = withCheck.slice(0, -1) + (lastChar === 'A' ? 'B' : 'A')
+    expect(hasValidBatchCheckChar(tampered)).toBe(false)
+    expect(computeBatchCheckChar('PO-GN-202611')).toHaveLength(1)
+  })
+
+  it('formats default reviewer name as First name + last initial', () => {
+    expect(formatDefaultReviewerName('Aarav Sharma')).toBe('Aarav S.')
+    expect(formatDefaultReviewerName('Meera')).toBe('Meera')
+    expect(formatDefaultReviewerName('   ')).toBe('Verified Customer')
+  })
+
+  it('detects links, phone numbers, emails, and profanity for auto-hold', () => {
+    expect(detectReviewAutoHoldReasons('Fresh aroma and great taste for daily tadka.')).toEqual([])
+    expect(detectReviewAutoHoldReasons('Check https://spam.example.com for cheap deals')).toContain(
+      REVIEW_HOLD_REASON.LINK_DETECTED,
+    )
+    expect(detectReviewAutoHoldReasons('Call me at 9876543210 for bulk')).toContain(
+      REVIEW_HOLD_REASON.CONTACT_DETAILS,
+    )
+    expect(detectReviewAutoHoldReasons('Email me at buyer@example.com')).toContain(
+      REVIEW_HOLD_REASON.CONTACT_DETAILS,
+    )
+    expect(detectReviewAutoHoldReasons('This is total shit oil')).toContain(
+      REVIEW_HOLD_REASON.PROFANITY,
+    )
+  })
+
+  it('validates batchLookupQuerySchema and createVerifiedReviewSchema', () => {
+    expect(batchLookupQuerySchema.parse({ batchNo: 'PO-GN-202611' }).batchNo).toBe('PO-GN-202611')
+    expect(() => batchLookupQuerySchema.parse({ batchNo: '!' })).toThrow()
+    expect(() =>
+      createVerifiedReviewSchema.parse({
+        orderNumber: 'PO-261129-ABC1',
+        productId: '00000000-0000-4000-8000-000000000001',
+        rating: 6,
+        body: 'Great oil for cooking!',
+      }),
+    ).toThrow()
   })
 })

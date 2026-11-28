@@ -94,6 +94,99 @@ export const DPDP_DEFAULTS = {
   RETENTION_DAYS: 2920,
 } as const
 
+export const REVIEW_CONSTANTS = {
+  ELIGIBLE_DAYS_AFTER_DELIVERY: 90,
+  EDIT_WINDOW_DAYS: 14,
+  MIN_RATING: 1,
+  MAX_RATING: 5,
+  MIN_BODY_LENGTH: 10,
+  MAX_BODY_LENGTH: 1500,
+  MAX_REPLY_LENGTH: 1000,
+  MIN_AUTHOR_LENGTH: 2,
+  MAX_AUTHOR_LENGTH: 50,
+} as const
+
+const REVIEW_PROFANITY_PATTERNS: readonly RegExp[] = [
+  /\b(fuck|shit|bitch|bastard|asshole|cunt|dickhead|chutiya|madarchod|behenchod|bhosdike|harami|kamina|gandu)\b/i,
+]
+
+/**
+ * Formats customer full name into First name + Last initial (e.g. "Ananya Sharma" -> "Ananya S.").
+ * Single-word names remain as-is cleanly clamped to MAX_AUTHOR_LENGTH.
+ */
+export function formatDefaultReviewerName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'Verified Customer'
+  const first = parts[0]!
+  if (parts.length === 1) return first.slice(0, REVIEW_CONSTANTS.MAX_AUTHOR_LENGTH)
+  const lastInitial = parts[parts.length - 1]!.charAt(0).toUpperCase()
+  return `${first} ${lastInitial}.`.slice(0, REVIEW_CONSTANTS.MAX_AUTHOR_LENGTH)
+}
+
+/**
+ * Scans submitted review content for links, phone numbers/emails, or profanity.
+ * Matched reviews are placed on automatic HOLD for Owner inspection rather than rejected.
+ */
+export function detectReviewAutoHoldReasons(
+  text: string,
+  displayName?: string,
+): Array<'LINK_DETECTED' | 'CONTACT_DETAILS' | 'PROFANITY'> {
+  const combined = `${text} ${displayName ?? ''}`.trim()
+  const reasons: Array<'LINK_DETECTED' | 'CONTACT_DETAILS' | 'PROFANITY'> = []
+
+  if (
+    /(https?:\/\/|www\.|[a-z0-9-]+\.(com|in|co\.in|net|org|io|shop|store|xyz)\b)/i.test(combined)
+  ) {
+    reasons.push('LINK_DETECTED')
+  }
+
+  const digitsOnly = combined.replace(/[\s\-().+]/g, '')
+  const hasPhone =
+    /(?:\+?91)?[6-9]\d{9}/.test(digitsOnly) || /\b\d[\d\s\-().]{7,}\d\b/.test(combined)
+  const hasEmail = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(combined)
+  if (hasPhone || hasEmail) {
+    reasons.push('CONTACT_DETAILS')
+  }
+
+  if (REVIEW_PROFANITY_PATTERNS.some((rx) => rx.test(combined))) {
+    reasons.push('PROFANITY')
+  }
+
+  return reasons
+}
+
+const BATCH_CHECK_ALPHABET = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+
+/**
+ * Computes a deterministic weighted mod-34 check character (excluding confusing I/O)
+ * so new mill batches can embed typo-detection check digits (e.g. PO-GND-2611A-7).
+ */
+export function computeBatchCheckChar(coreCode: string): string {
+  const clean = coreCode.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  let sum = 0
+  for (let i = 0; i < clean.length; i += 1) {
+    const code = clean.charCodeAt(i)
+    const val = code >= 48 && code <= 57 ? code - 48 : code - 55
+    sum += val * ((i % 7) + 1)
+  }
+  return BATCH_CHECK_ALPHABET[sum % BATCH_CHECK_ALPHABET.length]!
+}
+
+export function appendBatchCheckChar(coreBatchNo: string): string {
+  const normalized = coreBatchNo.trim().toUpperCase()
+  return `${normalized}-${computeBatchCheckChar(normalized)}`
+}
+
+export function hasValidBatchCheckChar(fullBatchNo: string): boolean {
+  const clean = fullBatchNo.trim().toUpperCase()
+  const idx = clean.lastIndexOf('-')
+  if (idx <= 0 || idx >= clean.length - 1) return false
+  const prefix = clean.slice(0, idx)
+  const suffix = clean.slice(idx + 1)
+  if (suffix.length !== 1) return false
+  return computeBatchCheckChar(prefix) === suffix
+}
+
 export const ADMIN_SESSION_CONSTANTS = {
   COOKIE_NAME: '__Host-pressedoils_admin_session',
   DEFAULT_IDLE_MINUTES: 4 * 60,

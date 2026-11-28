@@ -142,6 +142,13 @@ export const publicProductSchema = z
     images: z.array(productImageSchema),
     variants: z.array(publicVariantSchema),
     currentBatch: publicBatchSchema.nullable(),
+    reviewSummary: z
+      .object({
+        averageRating: z.number().min(0).max(5),
+        reviewCount: z.number().int().nonnegative(),
+      })
+      .nullable()
+      .optional(),
   })
   .strict()
 

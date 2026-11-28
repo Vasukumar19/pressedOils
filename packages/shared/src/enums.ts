@@ -61,6 +61,46 @@ export const ADMIN_ROLE = {
 
 export type AdminRole = (typeof ADMIN_ROLE)[keyof typeof ADMIN_ROLE]
 
+export const BATCH_STATUS = {
+  ACTIVE: 'ACTIVE',
+  SUPERSEDED: 'SUPERSEDED',
+  RECALLED: 'RECALLED',
+} as const
+
+export type BatchStatus = (typeof BATCH_STATUS)[keyof typeof BATCH_STATUS]
+
+export const REVIEW_STATUS = {
+  PUBLISHED: 'PUBLISHED',
+  HELD: 'HELD',
+  HIDDEN: 'HIDDEN',
+} as const
+
+export type ReviewStatus = (typeof REVIEW_STATUS)[keyof typeof REVIEW_STATUS]
+
+export const REVIEW_HIDE_REASON = {
+  ABUSE: 'ABUSE',
+  SPAM: 'SPAM',
+  PERSONAL_DATA: 'PERSONAL_DATA',
+  OFF_TOPIC: 'OFF_TOPIC',
+} as const
+
+export type ReviewHideReason = (typeof REVIEW_HIDE_REASON)[keyof typeof REVIEW_HIDE_REASON]
+
+export const REVIEW_HOLD_REASON = {
+  LINK_DETECTED: 'LINK_DETECTED',
+  CONTACT_DETAILS: 'CONTACT_DETAILS',
+  PROFANITY: 'PROFANITY',
+} as const
+
+export type ReviewHoldReason = (typeof REVIEW_HOLD_REASON)[keyof typeof REVIEW_HOLD_REASON]
+
+export const DPDP_REVIEW_ACTION = {
+  DELETE: 'DELETE',
+  ANONYMISE: 'ANONYMISE',
+} as const
+
+export type DpdpReviewAction = (typeof DPDP_REVIEW_ACTION)[keyof typeof DPDP_REVIEW_ACTION]
+
 export const STOCK_MOVEMENT_REASON = {
   INITIAL_SEED: 'INITIAL_SEED',
   RESERVE: 'RESERVE',

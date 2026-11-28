@@ -56,6 +56,25 @@ enum AdminRole {
   STAFF
 }
 
+enum BatchStatus {
+  ACTIVE
+  SUPERSEDED
+  RECALLED
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  HELD
+  HIDDEN
+}
+
+enum ReviewHideReason {
+  ABUSE
+  SPAM
+  PERSONAL_DATA
+  OFF_TOPIC
+}
+
 model Product {
   id            String         @id @default(uuid())
   slug          String         @unique
@@ -69,9 +88,11 @@ model Product {
   brand         String         @default("[YOUR BRAND]")
   created_at    DateTime       @default(now()) @db.Timestamptz(3)
   updated_at    DateTime       @updatedAt @db.Timestamptz(3)
-  images        ProductImage[]
-  variants      Variant[]
-  batches       Batch[]
+  images           ProductImage[]
+  variants         Variant[]
+  batches          Batch[]
+  reviews          Review[]
+  rating_aggregate ProductRatingAggregate?
 
   @@index([is_active, sort_order])
   @@map("products")
@@ -130,6 +151,10 @@ model Batch {
   lab_report_checksum   String?
   lab_tested_on         DateTime?    @db.Date
   draft_note            String?
+  status                BatchStatus  @default(ACTIVE)
+  recall_reason         String?
+  recalled_at           DateTime?    @db.Timestamptz(3)
+  recalled_by_admin_id  String?
   is_current            Boolean      @default(false)
   is_active             Boolean      @default(true)
   published_at          DateTime?    @db.Timestamptz(3)
@@ -140,12 +165,14 @@ model Batch {
   product               Product      @relation(fields: [product_id], references: [id], onDelete: Restrict)
   variant               Variant?     @relation(fields: [variant_id], references: [id], onDelete: Restrict)
   lab_report_asset      UploadAsset? @relation(fields: [lab_report_asset_id], references: [id], onDelete: SetNull)
-  published_by_admin    Admin?       @relation(fields: [published_by_admin_id], references: [id], onDelete: SetNull)
+  published_by_admin    Admin?       @relation("BatchPublisher", fields: [published_by_admin_id], references: [id], onDelete: SetNull)
+  recalled_by_admin     Admin?       @relation("BatchRecaller", fields: [recalled_by_admin_id], references: [id], onDelete: SetNull)
   order_items           OrderItem[]
 
   @@unique([product_id, batch_no])
   @@index([batch_no])
   @@index([product_id, is_active])
+  @@index([status, is_active])
   @@map("batches")
 }
 
@@ -163,6 +190,7 @@ model Customer {
   addresses        Address[]
   orders           Order[]
   sessions         CustomerSession[]
+  reviews          Review[]
 
   @@map("customers")
 }
@@ -252,6 +280,7 @@ model Order {
   stock_movements          StockMovement[]
   reservations             Reservation[]
   idempotency_keys         CheckoutIdempotencyKey[]
+  reviews                  Review[]
 
   @@index([customer_id, created_at])
   @@index([order_status, created_at])
@@ -272,9 +301,10 @@ model OrderItem {
   qty                   Int
   unit_price_paise      Int
   discount_paise        Int     @default(0)
-  order                 Order   @relation(fields: [order_id], references: [id], onDelete: Cascade)
-  variant               Variant @relation(fields: [variant_id], references: [id], onDelete: Restrict)
-  batch                 Batch?  @relation(fields: [batch_id], references: [id], onDelete: Restrict)
+  order                 Order    @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  variant               Variant  @relation(fields: [variant_id], references: [id], onDelete: Restrict)
+  batch                 Batch?   @relation(fields: [batch_id], references: [id], onDelete: Restrict)
+  reviews               Review[]
 
   @@index([order_id])
   @@index([batch_id])
@@ -467,9 +497,13 @@ model Admin {
   invites               AdminInvite[]
   backup_codes          AdminBackupCode[]
   upload_assets         UploadAsset[]
-  published_batches     Batch[]
+  published_batches     Batch[]           @relation("BatchPublisher")
+  recalled_batches      Batch[]           @relation("BatchRecaller")
   stock_movements       StockMovement[]   @relation("StockMovementAuthor")
   reviewed_movements    StockMovement[]   @relation("StockMovementReviewer")
+  flagged_reviews       Review[]          @relation("ReviewFlagger")
+  hidden_reviews        Review[]          @relation("ReviewHider")
+  replied_reviews       Review[]          @relation("ReviewReplier")
 
   @@map("admins")
 }
@@ -658,4 +692,64 @@ model PhoneSuppression {
   created_at      DateTime @default(now()) @db.Timestamptz(3)
 
   @@map("phone_suppressions")
+}
+
+model ProductRatingAggregate {
+  product_id         String   @id
+  review_count       Int      @default(0)
+  rating_sum         Int      @default(0)
+  average_rating_bps Int      @default(0)
+  rating_1_count     Int      @default(0)
+  rating_2_count     Int      @default(0)
+  rating_3_count     Int      @default(0)
+  rating_4_count     Int      @default(0)
+  rating_5_count     Int      @default(0)
+  updated_at         DateTime @updatedAt @db.Timestamptz(3)
+  product            Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+
+  @@map("product_rating_aggregates")
+}
+
+model Review {
+  id                       String            @id @default(uuid())
+  product_id               String
+  customer_id              String?
+  order_id                 String
+  order_item_id            String?
+  rating                   Int
+  body                     String
+  author_display           String
+  verified_city            String?
+  size_label               String
+  status                   ReviewStatus      @default(PUBLISHED)
+  hold_reasons             String[]          @default([])
+  hide_reason_code         ReviewHideReason?
+  hide_note                String?
+  hidden_at                DateTime?         @db.Timestamptz(3)
+  hidden_by_admin_id       String?
+  flagged_at               DateTime?         @db.Timestamptz(3)
+  flag_reason              String?
+  flagged_by_admin_id      String?
+  is_incentivised          Boolean           @default(false)
+  edited_at                DateTime?         @db.Timestamptz(3)
+  owner_reply              String?
+  owner_reply_at           DateTime?         @db.Timestamptz(3)
+  owner_reply_edited_at    DateTime?         @db.Timestamptz(3)
+  owner_reply_by_admin_id  String?
+  owner_reply_history      Json?
+  created_at               DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at               DateTime          @updatedAt @db.Timestamptz(3)
+  product                  Product           @relation(fields: [product_id], references: [id], onDelete: Restrict)
+  customer                 Customer?         @relation(fields: [customer_id], references: [id], onDelete: SetNull)
+  order                    Order             @relation(fields: [order_id], references: [id], onDelete: Restrict)
+  order_item               OrderItem?        @relation(fields: [order_item_id], references: [id], onDelete: SetNull)
+  flagged_by_admin         Admin?            @relation("ReviewFlagger", fields: [flagged_by_admin_id], references: [id], onDelete: SetNull)
+  hidden_by_admin          Admin?            @relation("ReviewHider", fields: [hidden_by_admin_id], references: [id], onDelete: SetNull)
+  owner_reply_by_admin     Admin?            @relation("ReviewReplier", fields: [owner_reply_by_admin_id], references: [id], onDelete: SetNull)
+
+  @@unique([customer_id, product_id])
+  @@index([product_id, status, created_at])
+  @@index([status, flagged_at, created_at])
+  @@index([order_id])
+  @@map("reviews")
 }

@@ -1067,6 +1067,7 @@ export type CancelRequestResponseDto = z.infer<typeof cancelRequestResponseSchem
 export const dpdpActionRequestSchema = z
   .object({
     verificationToken: z.string().trim().min(16).max(256),
+    reviewAction: z.enum(['DELETE', 'ANONYMISE']).optional().default('DELETE'),
   })
   .strict()
 
