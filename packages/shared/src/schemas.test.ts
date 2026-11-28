@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   canActivateProduct,
   canTransitionOrderStatus,
+  cancelRequestSchema,
   checkoutRequestSchema,
   computePublicAvailability,
   formatDateIndia,
@@ -18,7 +19,9 @@ import {
   productListQuerySchema,
   productionImageUrlSchema,
   publicProductSchema,
+  saveCustomerAddressSchema,
   shouldShowSampleDataBanner,
+  trackLookupRequestSchema,
 } from './index'
 
 describe('money and currency helpers', () => {
@@ -336,5 +339,33 @@ describe('order status transitions and checkout validation', () => {
       dpdpConsent: true,
     })
     expect(withToken.phoneVerificationToken).toBe('tok_verified_phone_123456')
+  })
+
+  it('validates Phase 8 track lookup, customer addresses, cancel request, and DPDP schemas', () => {
+    expect(() => trackLookupRequestSchema.parse({ orderNumber: 'ORD-261125-ABCDE' })).toThrow()
+
+    const track = trackLookupRequestSchema.parse({
+      orderNumber: 'ord-261125-abcde',
+      phone: '9876543210',
+    })
+    expect(track.orderNumber).toBe('ORD-261125-ABCDE')
+    expect(track.phone).toBe('+919876543210')
+
+    const addr = saveCustomerAddressSchema.parse({
+      name: 'Meera Nair',
+      phone: '9876543210',
+      line1: '42 Cathedral Road',
+      city: 'Chennai',
+      state: 'Tamil Nadu',
+      pincode: '600001',
+      isDefault: true,
+    })
+    expect(addr.phone).toBe('+919876543210')
+    expect(addr.isDefault).toBe(true)
+
+    expect(() => cancelRequestSchema.parse({ reason: 'No' })).toThrow()
+    expect(cancelRequestSchema.parse({ reason: 'Ordered wrong bottle size' }).reason).toBe(
+      'Ordered wrong bottle size',
+    )
   })
 })

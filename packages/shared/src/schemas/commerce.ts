@@ -217,6 +217,7 @@ export const checkoutRequestSchema = z
       errorMap: () => ({ message: 'Privacy policy consent is required to place an order' }),
     }),
     marketingConsent: z.boolean().default(false),
+    saveAddress: z.boolean().default(false),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -443,6 +444,12 @@ export const ownerUpdateSettingsSchema = z
       })
       .strict()
       .optional(),
+    dpdpRetention: z
+      .object({
+        retentionDays: z.number().int().min(30).max(3650),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine(
@@ -453,7 +460,8 @@ export const ownerUpdateSettingsSchema = z
         v.taxDisplay ||
         v.cod ||
         v.legalPages ||
-        v.autoConfirmPaidOrders,
+        v.autoConfirmPaidOrders ||
+        v.dpdpRetention,
       ),
     'At least one setting group must be provided',
   )
@@ -556,8 +564,11 @@ export type AdminReturnStockResponseDto = z.infer<typeof adminReturnStockRespons
 
 export const otpPurposeSchema = z.enum([
   OTP_PURPOSE.COD_CHECKOUT,
+  OTP_PURPOSE.ACCOUNT_LOGIN,
   OTP_PURPOSE.ORDER_TRACKING,
   OTP_PURPOSE.PICKUP_CODE_REISSUE,
+  OTP_PURPOSE.DPDP_EXPORT,
+  OTP_PURPOSE.DPDP_DELETE,
 ])
 
 export const otpSendRequestSchema = z
@@ -764,3 +775,297 @@ export const healthReadinessResponseSchema = z
   .strict()
 
 export type HealthReadinessResponseDto = z.infer<typeof healthReadinessResponseSchema>
+
+// Phase 8: Track Order, Mobile OTP Customer Account & DPDP Self-Service schemas
+
+export const orderNumberSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^ORD-\d{6}-[2-9A-HJ-NP-Z]{5}$/, 'Enter a valid order number (e.g. ORD-261125-ABCDE)')
+
+export const customerProfileSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string(),
+    phone: z.string(),
+    maskedPhone: z.string(),
+    email: z.string().nullable(),
+    verifiedEmail: z.string().nullable(),
+    emailVerified: z.boolean(),
+    consentGivenAt: z.string().nullable(),
+    createdAt: z.string(),
+  })
+  .strict()
+
+export type CustomerProfileDto = z.infer<typeof customerProfileSchema>
+
+export const updateCustomerProfileSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80).optional(),
+    email: z.string().trim().email().max(120).nullable().optional(),
+  })
+  .strict()
+  .refine((v) => v.name !== undefined || v.email !== undefined, 'Provide name or email to update')
+
+export type UpdateCustomerProfileDto = z.infer<typeof updateCustomerProfileSchema>
+
+export const customerAddressSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string(),
+    phone: z.string(),
+    line1: z.string(),
+    line2: z.string().nullable(),
+    city: z.string(),
+    state: z.string(),
+    pincode: indianPincodeSchema,
+    isDefault: z.boolean(),
+    createdAt: z.string(),
+  })
+  .strict()
+
+export type CustomerAddressDto = z.infer<typeof customerAddressSchema>
+
+export const saveCustomerAddressSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80),
+    phone: indianPhoneSchema,
+    line1: z.string().trim().min(5).max(160),
+    line2: z.string().trim().max(160).optional(),
+    city: z.string().trim().min(2).max(80),
+    state: z.string().trim().min(2).max(80),
+    pincode: indianPincodeSchema,
+    isDefault: z.boolean().default(false),
+  })
+  .strict()
+
+export type SaveCustomerAddressDto = z.infer<typeof saveCustomerAddressSchema>
+
+export const authOtpVerifyResponseSchema = z
+  .object({
+    authenticated: z.literal(true),
+    isNewAccount: z.boolean(),
+    customer: customerProfileSchema,
+    verificationToken: z.string().min(16).nullable(),
+    verificationExpiresAt: z.string().nullable(),
+  })
+  .strict()
+
+export type AuthOtpVerifyResponseDto = z.infer<typeof authOtpVerifyResponseSchema>
+
+export const orderTimelineEventSchema = z
+  .object({
+    status: z.string(),
+    note: z.string().nullable(),
+    createdAt: z.string(),
+  })
+  .strict()
+
+export type OrderTimelineEventDto = z.infer<typeof orderTimelineEventSchema>
+
+export const trackLookupRequestSchema = z
+  .object({
+    orderNumber: orderNumberSchema.optional(),
+    phone: indianPhoneSchema.optional(),
+    token: z.string().trim().min(16).max(1024).optional(),
+    turnstileToken: z.string().trim().min(1).max(2048).optional(),
+  })
+  .strict()
+  .refine(
+    (v) => Boolean(v.token || (v.orderNumber && v.phone)),
+    'Provide order number with mobile number, or a signed tracking link token',
+  )
+
+export type TrackLookupRequestDto = z.infer<typeof trackLookupRequestSchema>
+
+export const trackRedactedOrderSchema = z
+  .object({
+    verified: z.literal(false),
+    orderNumber: z.string(),
+    orderStatus: z.string(),
+    paymentStatus: z.string(),
+    fulfilmentMethod: z.enum([FULFILMENT_METHOD.DELIVERY, FULFILMENT_METHOD.STORE_PICKUP]),
+    createdAt: z.string(),
+    trackingUrl: z.string().nullable(),
+    items: z.array(
+      z
+        .object({
+          productName: z.string(),
+          sizeLabel: z.string(),
+          qty: z.number().int().positive(),
+        })
+        .strict(),
+    ),
+    timeline: z.array(orderTimelineEventSchema),
+  })
+  .strict()
+
+export type TrackRedactedOrderDto = z.infer<typeof trackRedactedOrderSchema>
+
+export const orderDetailItemSchema = z
+  .object({
+    variantId: z.string().uuid(),
+    productSlug: z.string().nullable(),
+    productName: z.string(),
+    sizeLabel: z.string(),
+    qty: z.number().int().positive(),
+    unitPricePaise: paiseSchema,
+    discountPaise: paiseSchema,
+    lineTotalPaise: paiseSchema,
+    hsnCode: z.string().nullable(),
+    isAvailableNow: z.boolean(),
+  })
+  .strict()
+
+export const orderDetailResponseSchema = z
+  .object({
+    verified: z.literal(true),
+    id: z.string().uuid(),
+    orderNumber: z.string(),
+    orderStatus: z.string(),
+    paymentStatus: z.string(),
+    paymentMethod: z.enum([PAYMENT_METHOD.ONLINE, PAYMENT_METHOD.COD]),
+    fulfilmentMethod: z.enum([FULFILMENT_METHOD.DELIVERY, FULFILMENT_METHOD.STORE_PICKUP]),
+    createdAt: z.string(),
+    trackingUrl: z.string().nullable(),
+    subtotalPaise: paiseSchema,
+    discountPaise: paiseSchema,
+    shippingPaise: paiseSchema,
+    codFeePaise: paiseSchema,
+    taxAddedPaise: paiseSchema,
+    totalPaise: paiseSchema,
+    refundedPaise: paiseSchema,
+    showTaxBreakdown: z.boolean(),
+    gstRateBps: z.number().int().min(0).max(2800),
+    gstIncludedInPrice: z.boolean(),
+    tax: cartTaxBreakdownSchema,
+    couponCode: z.string().nullable(),
+    deliveryAddress: z
+      .object({
+        name: z.string(),
+        maskedPhone: z.string(),
+        line1: z.string(),
+        line2: z.string().nullable(),
+        city: z.string(),
+        state: z.string(),
+        pincode: z.string(),
+      })
+      .strict()
+      .nullable(),
+    pickup: z
+      .object({
+        locationName: z.string(),
+        address: z.string(),
+        hours: z.string(),
+        lastCollectionDate: z.string().nullable(),
+        readyAt: z.string().nullable(),
+        pickedUpAt: z.string().nullable(),
+        reissueCount: z.number().int().nonnegative(),
+      })
+      .strict()
+      .nullable(),
+    canRequestCancellation: z.boolean(),
+    cancellationRequested: z.boolean(),
+    receiptDisclaimer: z.string(),
+    items: z.array(orderDetailItemSchema),
+    timeline: z.array(orderTimelineEventSchema),
+  })
+  .strict()
+
+export type OrderDetailResponseDto = z.infer<typeof orderDetailResponseSchema>
+
+export const trackLookupResponseSchema = z.discriminatedUnion('verified', [
+  trackRedactedOrderSchema,
+  orderDetailResponseSchema,
+])
+
+export type TrackLookupResponseDto = z.infer<typeof trackLookupResponseSchema>
+
+export const accountOrderListItemSchema = z
+  .object({
+    id: z.string().uuid(),
+    orderNumber: z.string(),
+    orderStatus: z.string(),
+    paymentStatus: z.string(),
+    paymentMethod: z.enum([PAYMENT_METHOD.ONLINE, PAYMENT_METHOD.COD]),
+    fulfilmentMethod: z.enum([FULFILMENT_METHOD.DELIVERY, FULFILMENT_METHOD.STORE_PICKUP]),
+    totalPaise: paiseSchema,
+    itemCount: z.number().int().positive(),
+    firstItemSummary: z.string(),
+    createdAt: z.string(),
+    trackingUrl: z.string().nullable(),
+  })
+  .strict()
+
+export type AccountOrderListItemDto = z.infer<typeof accountOrderListItemSchema>
+
+export const accountOverviewResponseSchema = z
+  .object({
+    customer: customerProfileSchema,
+    addresses: z.array(customerAddressSchema),
+    orders: z.array(accountOrderListItemSchema),
+  })
+  .strict()
+
+export type AccountOverviewResponseDto = z.infer<typeof accountOverviewResponseSchema>
+
+export const cancelRequestSchema = z
+  .object({
+    reason: z.string().trim().min(5, 'Please share a brief reason (min 5 characters)').max(300),
+    verificationToken: z.string().trim().min(16).max(256).optional(),
+  })
+  .strict()
+
+export type CancelRequestDto = z.infer<typeof cancelRequestSchema>
+
+export const cancelRequestResponseSchema = z
+  .object({
+    requested: z.literal(true),
+    orderNumber: z.string(),
+    alreadyRequested: z.boolean(),
+    message: z.string(),
+  })
+  .strict()
+
+export type CancelRequestResponseDto = z.infer<typeof cancelRequestResponseSchema>
+
+export const dpdpActionRequestSchema = z
+  .object({
+    verificationToken: z.string().trim().min(16).max(256),
+  })
+  .strict()
+
+export type DpdpActionRequestDto = z.infer<typeof dpdpActionRequestSchema>
+
+export const dpdpExportResponseSchema = z
+  .object({
+    exportedAt: z.string(),
+    policyVersion: z.string().nullable(),
+    profile: z.object({
+      id: z.string().uuid(),
+      name: z.string(),
+      phone: z.string(),
+      email: z.string().nullable(),
+      verifiedEmail: z.string().nullable(),
+      emailVerifiedAt: z.string().nullable(),
+      consentGivenAt: z.string().nullable(),
+      createdAt: z.string(),
+    }),
+    savedAddresses: z.array(customerAddressSchema),
+    orders: z.array(orderDetailResponseSchema),
+  })
+  .strict()
+
+export type DpdpExportResponseDto = z.infer<typeof dpdpExportResponseSchema>
+
+export const dpdpDeleteResponseSchema = z
+  .object({
+    deleted: z.literal(true),
+    message: z.string(),
+    emailNotified: z.boolean(),
+    smsNotified: z.boolean(),
+  })
+  .strict()
+
+export type DpdpDeleteResponseDto = z.infer<typeof dpdpDeleteResponseSchema>

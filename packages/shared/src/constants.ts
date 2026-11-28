@@ -31,6 +31,7 @@ export const SETTING_KEYS = {
   AUTO_CONFIRM_PAID_ORDERS: 'auto_confirm_paid_orders',
   STORE_INFO: 'store_info',
   REQUIRE_LAB_REPORT_FOR_ACTIVATION: 'require_lab_report_for_activation',
+  DPDP_RETENTION_CONFIG: 'dpdp_retention_config',
 } as const
 
 export const CART_RATE_LIMITS = {
@@ -66,11 +67,32 @@ export const OTP_CONSTANTS = {
 
 export const OTP_PURPOSE = {
   COD_CHECKOUT: 'COD_CHECKOUT',
+  ACCOUNT_LOGIN: 'ACCOUNT_LOGIN',
   ORDER_TRACKING: 'ORDER_TRACKING',
   PICKUP_CODE_REISSUE: 'PICKUP_CODE_REISSUE',
+  DPDP_EXPORT: 'DPDP_EXPORT',
+  DPDP_DELETE: 'DPDP_DELETE',
 } as const
 
 export type OtpPurpose = (typeof OTP_PURPOSE)[keyof typeof OTP_PURPOSE]
+
+export const CUSTOMER_SESSION_CONSTANTS = {
+  COOKIE_NAME: '__Host-pressedoils_session',
+  SLIDING_TTL_DAYS: 7,
+  ABSOLUTE_MAX_DAYS: 30,
+  SLIDING_REFRESH_THRESHOLD_HOURS: 1,
+} as const
+
+export const TRACK_RATE_LIMITS = {
+  ATTEMPTS_PER_WINDOW: 10,
+  WINDOW_SECONDS: 15 * 60,
+  CAPTCHA_TRIGGER_FAILS: 3,
+  TRACKING_TOKEN_TTL_DAYS: 30,
+} as const
+
+export const DPDP_DEFAULTS = {
+  RETENTION_DAYS: 2920,
+} as const
 
 export const NOTIFICATION_CHANNEL = {
   SMS: 'SMS',
@@ -93,6 +115,7 @@ export const NOTIFICATION_EVENT = {
   ORDER_PARTIALLY_REFUNDED: 'ORDER_PARTIALLY_REFUNDED',
   ORDER_LATE_OOS_REFUNDED: 'ORDER_LATE_OOS_REFUNDED',
   PICKUP_CODE_REISSUED: 'PICKUP_CODE_REISSUED',
+  ACCOUNT_DELETED: 'ACCOUNT_DELETED',
 } as const
 
 export type NotificationEvent = (typeof NOTIFICATION_EVENT)[keyof typeof NOTIFICATION_EVENT]
