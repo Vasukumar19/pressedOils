@@ -18,7 +18,8 @@ const serif = Cormorant_Garamond({
 
 export const metadata: Metadata = {
   title: '[YOUR BRAND] Admin',
-  description: 'Internal admin dashboard — not publicly accessible.',
+  description: 'Internal operations dashboard — restricted access.',
+  robots: { index: false, follow: false },
 }
 
 export default function RootLayout({
