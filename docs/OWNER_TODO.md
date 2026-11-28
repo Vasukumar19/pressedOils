@@ -127,6 +127,14 @@ _No owner actions required for Phase 0._
 - [ ] **Harden PostgreSQL Runtime Role for `audit_logs` (Defense in Depth)**:
   - Migration `20261129100000_phase9_admin_2fa_uploads_audit` enforces append-only `audit_logs` via a PostgreSQL `BEFORE UPDATE OR DELETE` trigger (`audit_logs_append_only_trigger`). Before launch, additionally run `REVOKE UPDATE, DELETE ON audit_logs FROM <app_db_role>;` using a separate superuser/migration role so the runtime API role lacks privilege to modify or drop the trigger.
 
+### Batch Traceability & Verified Reviews (Phase 10 LAUNCH BLOCKERS)
+
+- [ ] **Legal Review of Review Moderation & Incentivised Review Policy**:
+  - Have legal counsel review the public review moderation policy (immediate publication for verified buyers; auto-hold on links/contact details/profanity; hiding only for `ABUSE`, `SPAM`, `PERSONAL_DATA`, `OFF_TOPIC`) to confirm compliance with Indian Consumer Protection (E-Commerce) Rules & BIS/CCPA guidelines against selective review filtering.
+  - If you ever offer discounts or perks for reviews, ensure `is_incentivised = true` is set so the `"Incentivised"` badge is displayed.
+- [ ] **DLT Template Registration for Review Requests**:
+  - If enabling automated post-delivery review request SMS messages, register and classify the DLT template ID with your telecom provider before activating.
+
 ---
 
 _This file is updated automatically at the end of each phase. Add items freely._

@@ -107,6 +107,7 @@ describe('ProductsService security, field whitelist & Redis fallback', () => {
       'images',
       'name',
       'originRegion',
+      'reviewSummary',
       'slug',
       'sortOrder',
       'variants',

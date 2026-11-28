@@ -26,6 +26,8 @@ async function cleanDatabase() {
   await prisma.customerSession.deleteMany()
   await prisma.phoneSuppression.deleteMany()
   await prisma.refund.deleteMany()
+  await prisma.review.deleteMany()
+  await prisma.productRatingAggregate.deleteMany()
   await prisma.orderEvent.deleteMany()
   await prisma.reservation.deleteMany()
   await prisma.stockMovement.deleteMany()
@@ -325,6 +327,80 @@ describe('PostgreSQL schema, constraints, and seeds (integration)', () => {
     await expect(
       prisma.$executeRaw`DELETE FROM audit_logs WHERE id = ${auditRow.id}`,
     ).rejects.toThrow(/append-only/i)
+
+    // Phase 10: reviews CHECK (rating BETWEEN 1 AND 5) and @@unique([customer_id, product_id])
+    const revProduct = await prisma.product.findFirstOrThrow()
+    const revVariant = await prisma.variant.findFirstOrThrow({
+      where: { product_id: revProduct.id },
+    })
+    const revCustomer = await prisma.customer.create({
+      data: { name: 'Review Constraint', phone: '9888877777' },
+    })
+    const revOrder = await prisma.order.create({
+      data: {
+        order_number: 'PO-CONST-REV-1',
+        customer_id: revCustomer.id,
+        payment_method: 'COD',
+        payment_status: 'CAPTURED',
+        order_status: 'DELIVERED',
+        fulfilment_method: 'DELIVERY',
+        subtotal_paise: revVariant.price_paise,
+        shipping_paise: 0,
+        total_paise: revVariant.price_paise,
+        address_snapshot: { line1: '12 MG Road', city: 'Pune' },
+        items: {
+          create: {
+            variant_id: revVariant.id,
+            product_name_snapshot: revProduct.name,
+            size_snapshot: revVariant.size_label,
+            unit_price_paise: revVariant.price_paise,
+            qty: 1,
+          },
+        },
+      },
+      include: { items: true },
+    })
+    await expect(
+      prisma.review.create({
+        data: {
+          product_id: revProduct.id,
+          customer_id: revCustomer.id,
+          order_id: revOrder.id,
+          order_item_id: revOrder.items[0]!.id,
+          rating: 6,
+          body: 'Invalid rating out of bounds check test',
+          author_display: 'Review C.',
+          size_label: revVariant.size_label,
+        },
+      }),
+    ).rejects.toThrow()
+
+    await prisma.review.create({
+      data: {
+        product_id: revProduct.id,
+        customer_id: revCustomer.id,
+        order_id: revOrder.id,
+        order_item_id: revOrder.items[0]!.id,
+        rating: 5,
+        body: 'Valid verified review for unique constraint test',
+        author_display: 'Review C.',
+        size_label: revVariant.size_label,
+      },
+    })
+    await expect(
+      prisma.review.create({
+        data: {
+          product_id: revProduct.id,
+          customer_id: revCustomer.id,
+          order_id: revOrder.id,
+          order_item_id: revOrder.items[0]!.id,
+          rating: 4,
+          body: 'Duplicate customer+product review must fail',
+          author_display: 'Review C.',
+          size_label: revVariant.size_label,
+        },
+      }),
+    ).rejects.toThrow()
   })
 
   it('check:no-placeholders fails when active seeded placeholder products exist, and passes when clean', async () => {

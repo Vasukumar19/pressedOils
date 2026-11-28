@@ -108,3 +108,15 @@
 - `APP_ENV=staging`: `/api/docs` is gated by `SWAGGER_IP_ALLOWLIST` and/or HTTP Basic Auth (`SWAGGER_USER` + `SWAGGER_PASSWORD`). API fails to boot in staging if neither is configured.
 - `APP_ENV=production`: `/api/docs` is completely disabled.
 - OpenAPI spec artifact: `apps/api/openapi.json` (verified against live code on every CI run).
+
+---
+
+## Batch Recall & Review Moderation (Phase 10)
+
+- **Batch Recall (`POST /api/admin/batches/:id/recall`)**:
+  - Never delete a batch. To recall a published batch, an `OWNER` submits a recall reason via `POST /api/admin/batches/:id/recall` (requires `BATCHES_PUBLISH`).
+  - The batch transitions to `status = RECALLED`, `is_current` is cleared, product cache is invalidated, an `AuditLog` entry is recorded, and any customer lookup (`GET /api/batches/lookup?batchNo=...`) displays the prominent recall notice and fires a critical `OpsAlert`.
+- **Verified-Buyer Review Moderation**:
+  - Staff (`REVIEWS_FLAG`) can view `/reviews` and flag suspicious reviews with a reason (`POST /api/admin/reviews/:id/flag`), which notifies the Owner.
+  - Only `OWNER` (`REVIEWS_MODERATE`, step-up 2FA required) can approve held/hidden reviews (`POST /api/admin/reviews/:id/approve`), hide reviews with a mandatory policy reason code (`ABUSE`, `SPAM`, `PERSONAL_DATA`, `OFF_TOPIC`) + audit note (`POST /api/admin/reviews/:id/hide`), or publish/edit official brand replies (`POST /api/admin/reviews/:id/reply`).
+  - `ProductRatingAggregate` (`product_rating_aggregates`) is stored separately and recomputed transactionally on every review creation, edit, approval, hide, or DPDP account deletion (`DELETE` vs `ANONYMISE`).
