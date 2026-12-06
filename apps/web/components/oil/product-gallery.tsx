@@ -15,7 +15,7 @@ export function ProductGallery({ productName, images }: ProductGalleryProps) {
   const [activeIndex, setActiveIndex] = useState(0)
   const fallbackImage: ProductImageDto = {
     id: 'fallback',
-    url: '/images/hero-light.png',
+    url: '/images/hero-light.webp',
     alt: `${productName} cold-pressed oil`,
     sortOrder: 0,
   }

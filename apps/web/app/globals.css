@@ -167,6 +167,11 @@
   }
 }
 
+[data-offscreen='true'] .seed,
+[data-offscreen='true'] .animate-float {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .seed {
     display: none;

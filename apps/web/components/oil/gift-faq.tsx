@@ -12,7 +12,7 @@ export function GiftSection() {
       <div className="mx-auto grid max-w-[1400px] items-center gap-14 px-5 md:px-10 lg:grid-cols-12 lg:gap-16">
         <div className="lg:order-2 lg:col-span-6">
           <MediaFrame
-            src="/images/gift-set.png"
+            src="/images/gift-set.webp"
             alt="A green gift box holding three small glass oil bottles"
             caption="[PHOTO / ELEGANT BOXED OIL SET]"
             clip

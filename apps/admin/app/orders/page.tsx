@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { formatPaiseToInr } from '@pressedoils/shared'
 import { AdminShell } from '@/components/admin/admin-shell'
@@ -13,28 +13,46 @@ function OrdersQueueContent() {
   const [total, setTotal] = useState(0)
   const [statusFilter, setStatusFilter] = useState('')
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [onlyAttention, setOnlyAttention] = useState(false)
   const [onlyCancelReq, setOnlyCancelReq] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    try {
-      const q = new URLSearchParams()
-      if (statusFilter) q.set('status', statusFilter)
-      if (search.trim()) q.set('search', search.trim())
-      if (onlyAttention) q.set('needsAttention', 'true')
-      if (onlyCancelReq) q.set('cancellationRequested', 'true')
-      const res = await adminApi.listOrders(q)
-      setItems(res.items)
-      setTotal(res.total)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load orders')
-    }
-  }, [onlyAttention, onlyCancelReq, search, statusFilter])
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250)
+    return () => clearTimeout(timer)
+  }, [search])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    let ignore = false
+    setLoading(true)
+    setError(null)
+    const q = new URLSearchParams()
+    if (statusFilter) q.set('status', statusFilter)
+    if (debouncedSearch) q.set('search', debouncedSearch)
+    if (onlyAttention) q.set('needsAttention', 'true')
+    if (onlyCancelReq) q.set('cancellationRequested', 'true')
+
+    void adminApi
+      .listOrders(q)
+      .then((res) => {
+        if (ignore) return
+        setItems(res.items)
+        setTotal(res.total)
+      })
+      .catch((err) => {
+        if (ignore) return
+        setError(err instanceof Error ? err.message : 'Unable to load orders')
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false)
+      })
+
+    return () => {
+      ignore = true
+    }
+  }, [debouncedSearch, onlyAttention, onlyCancelReq, statusFilter])
 
   return (
     <div className="space-y-5">
@@ -92,7 +110,7 @@ function OrdersQueueContent() {
       </div>
 
       <p className="text-sage text-xs">
-        Showing {items.length} of {total} orders
+        {loading ? 'Loading orders…' : `Showing ${items.length} of ${total} orders`}
       </p>
 
       <div className="border-forest/15 bg-ivory overflow-x-auto border">

@@ -10,6 +10,19 @@ export function HeroSection() {
   const root = useRef<HTMLElement>(null)
 
   useEffect(() => {
+    const el = root.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        el.dataset.offscreen = entry.isIntersecting ? 'false' : 'true'
+      },
+      { threshold: 0 },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
     if (prefersReducedMotion()) return
     const ctx = gsap.context(() => {
       gsap
@@ -113,7 +126,7 @@ export function HeroSection() {
             <div data-h-img-wrap className="absolute -inset-[6%]">
               <div data-h-img className="absolute inset-0">
                 <Image
-                  src="/images/hero-light.png"
+                  src="/images/hero-light.webp"
                   alt="Golden oil pouring from a cream ceramic jug into a glass bowl on a marble counter"
                   fill
                   priority

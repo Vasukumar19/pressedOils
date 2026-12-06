@@ -4,10 +4,12 @@ import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, Lock } from 'lucide-react'
+import { useAdminSession } from '@/components/admin/admin-session-provider'
 import { adminApi } from '@/lib/admin-api'
 
 export default function AdminLoginPage() {
   const router = useRouter()
+  const { clearSession } = useAdminSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [totpCode, setTotpCode] = useState('')
@@ -25,6 +27,7 @@ export default function AdminLoginPage() {
         password,
         totpOrBackupCode: totpCode.trim(),
       })
+      clearSession()
       router.replace('/')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid credentials or verification code.')

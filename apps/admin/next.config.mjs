@@ -2,7 +2,7 @@ const isProd = process.env.APP_ENV === 'production' || process.env.VERCEL_ENV ==
 
 const adminCsp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  isProd ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   isProd
     ? "img-src 'self' data: https:"

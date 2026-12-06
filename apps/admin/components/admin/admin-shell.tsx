@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ADMIN_PERMISSIONS, type AdminProfileDto } from '@pressedoils/shared'
 import { KeyRound, LogOut, Menu, ShieldAlert, X } from 'lucide-react'
+import { useAdminSession } from '@/components/admin/admin-session-provider'
 import { adminApi, AdminApiError, hasPerm } from '@/lib/admin-api'
 
 interface NavItem {
@@ -43,8 +44,7 @@ export function AdminShell({
 }) {
   const pathname = usePathname()
   const router = useRouter()
-  const [profile, setProfile] = useState<AdminProfileDto | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { profile, status, ensureProfile, refreshProfile, clearSession } = useAdminSession()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const [stepUpOpen, setStepUpOpen] = useState(false)
@@ -54,23 +54,12 @@ export function AdminShell({
   const [pendingResolver, setPendingResolver] = useState<((ok: boolean) => void) | null>(null)
 
   const loadProfile = useCallback(async () => {
-    try {
-      const me = await adminApi.getMe()
-      setProfile(me)
-    } catch (err) {
-      if (err instanceof AdminApiError && err.status === 401) {
-        router.replace('/login')
-        return
-      }
-      setProfile(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [router])
+    await refreshProfile()
+  }, [refreshProfile])
 
   useEffect(() => {
-    void loadProfile()
-  }, [loadProfile])
+    void ensureProfile()
+  }, [ensureProfile])
 
   const promptStepUp = useCallback((): Promise<boolean> => {
     setStepUpCode('')
@@ -123,10 +112,11 @@ export function AdminShell({
 
   async function handleLogout() {
     await adminApi.logout().catch(() => undefined)
+    clearSession()
     router.replace('/login')
   }
 
-  if (loading) {
+  if (!profile && (status === 'idle' || status === 'loading')) {
     return (
       <main className="mx-auto flex min-h-screen max-w-6xl items-center justify-center px-4 text-sm">
         <span className="text-sage tracking-[0.16em] uppercase">Loading admin session…</span>

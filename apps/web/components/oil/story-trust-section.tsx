@@ -14,7 +14,7 @@ export function FounderStory({ brandName = '[BRAND]' }: FounderStoryProps) {
       <div className="mx-auto grid max-w-[1400px] items-center gap-14 px-5 md:px-10 lg:grid-cols-12 lg:gap-16">
         <div className="lg:col-span-6">
           <MediaFrame
-            src="/images/tempering.png"
+            src="/images/tempering.webp"
             alt="Hands holding a tempering pan with spices and curry leaves"
             caption="[PHOTO / HANDS, TEMPERING PAN & CURRY LEAVES]"
             clip
@@ -61,8 +61,8 @@ export function FounderStory({ brandName = '[BRAND]' }: FounderStoryProps) {
 
 const ICONS = [FileText, ShieldCheck, MapPin, MessageSquareQuote]
 const BACKDROPS: Record<number, string> = {
-  0: '/images/filtering.png',
-  3: '/images/tempering.png',
+  0: '/images/filtering.webp',
+  3: '/images/tempering.webp',
 }
 
 interface TrustSectionProps {

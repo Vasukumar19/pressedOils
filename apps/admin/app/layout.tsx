@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Inter, Cormorant_Garamond } from 'next/font/google'
 import { shouldShowSampleDataBanner } from '@pressedoils/shared'
+import { AdminSessionProvider } from '@/components/admin/admin-session-provider'
 import './globals.css'
 
 const sans = Inter({
@@ -48,7 +49,7 @@ export default function RootLayout({
             Sample database seed active — not connected to production inventory.
           </div>
         ) : null}
-        {children}
+        <AdminSessionProvider>{children}</AdminSessionProvider>
       </body>
     </html>
   )

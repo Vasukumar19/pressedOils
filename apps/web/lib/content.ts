@@ -57,7 +57,7 @@ export const PROCESS_STEPS: ProcessStep[] = [
     body: 'Start with sound, mature seeds, selected for their aroma and quality.',
     leaveOut: 'Poor-quality seed.',
     caption: '[MACRO / GROUNDNUT, SESAME & COCONUT]',
-    image: '/images/seeds-macro.png',
+    image: '/images/seeds-macro.webp',
     alt: 'Macro of groundnuts, sesame seeds and coconut halves',
   },
   {
@@ -66,7 +66,7 @@ export const PROCESS_STEPS: ProcessStep[] = [
     body: 'Remove dust and damaged seeds before they reach the press.',
     leaveOut: 'Shortcuts in sorting.',
     caption: '[FILM / HANDS SORTING SEEDS]',
-    image: '/images/sorting-hands.png',
+    image: '/images/sorting-hands.webp',
     alt: 'Hands sorting seeds on a woven tray',
   },
   {
@@ -84,7 +84,7 @@ export const PROCESS_STEPS: ProcessStep[] = [
     body: 'Give the oil time to settle naturally, without rushing the batch.',
     leaveOut: 'Chemical clarification.',
     caption: '[PHOTO / OIL IN STEEL VESSELS]',
-    image: '/images/steel-vessels.png',
+    image: '/images/steel-vessels.webp',
     alt: 'Golden oil resting in steel vessels',
   },
   {
@@ -93,7 +93,7 @@ export const PROCESS_STEPS: ProcessStep[] = [
     body: 'A simple filtration removes seed particles while keeping the oil’s character.',
     leaveOut: 'Bleaching and deodorising.',
     caption: '[PHOTO / FILTERING GOLDEN OIL]',
-    image: '/images/filtering.png',
+    image: '/images/filtering.webp',
     alt: 'Golden oil filtering through muslin cloth',
   },
   {
@@ -136,7 +136,7 @@ export const KITCHEN_CARDS = [
     caption: '[PHOTO / TEMPERING]',
     title: 'Tempering',
     body: 'Sesame for a warm, distinctive finish.',
-    image: '/images/tempering.png',
+    image: '/images/tempering.webp',
     alt: 'Spices and curry leaves sizzling in a tempering pan',
   },
   {
@@ -144,7 +144,7 @@ export const KITCHEN_CARDS = [
     caption: '[PHOTO / EVERYDAY FRYING]',
     title: 'Everyday frying',
     body: 'Groundnut for familiar savoury cooking.',
-    image: '/images/frying.png',
+    image: '/images/frying.webp',
     alt: 'Savoury fritters frying in a kadai',
   },
   {
@@ -152,7 +152,7 @@ export const KITCHEN_CARDS = [
     caption: '[PHOTO / PICKLES]',
     title: 'Pickles',
     body: 'Sesame for recipes that call for its bold aroma.',
-    image: '/images/pickles.png',
+    image: '/images/pickles.webp',
     alt: 'A jar of mango pickle glistening with oil',
   },
   {
@@ -160,7 +160,7 @@ export const KITCHEN_CARDS = [
     caption: '[PHOTO / FESTIVAL COOKING]',
     title: 'Festival cooking',
     body: 'Coconut for dishes that welcome its sweet, nutty character.',
-    image: '/images/festival.png',
+    image: '/images/festival.webp',
     alt: 'Coconut, a brass lamp and sweets on a banana leaf',
   },
 ]

@@ -8,7 +8,7 @@ export function ClosingCta() {
   return (
     <section className="bg-champagne text-ink relative isolate overflow-hidden py-36 md:py-56">
       <Image
-        src="/images/closing-light.png"
+        src="/images/closing-light.webp"
         alt=""
         fill
         sizes="100vw"

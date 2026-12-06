@@ -121,6 +121,7 @@ export function MotionProvider({
             opacity: 0,
             duration: 0.9,
             ease: 'power3.out',
+            force3D: true,
             delay: Number(el.dataset.delay ?? 0),
             scrollTrigger: trigger(el),
           })
@@ -133,6 +134,7 @@ export function MotionProvider({
             duration: 0.9,
             stagger: Number(el.dataset.stagger || 0.1),
             ease: 'power3.out',
+            force3D: true,
             scrollTrigger: trigger(el, 'top 85%'),
           })
         })
@@ -143,6 +145,7 @@ export function MotionProvider({
             duration: 1.15,
             stagger: 0.12,
             ease: 'power4.out',
+            force3D: true,
             scrollTrigger: trigger(el, 'top 90%'),
           })
         })
@@ -164,6 +167,7 @@ export function MotionProvider({
               scale: 1.3,
               duration: 2,
               ease: 'power3.out',
+              force3D: true,
               scrollTrigger: trigger(el, 'top 85%'),
             })
           }
@@ -175,6 +179,7 @@ export function MotionProvider({
             transformOrigin: 'left center',
             duration: 1.3,
             ease: 'power3.inOut',
+            force3D: true,
             scrollTrigger: trigger(el, 'top 92%'),
           })
         })
@@ -188,6 +193,7 @@ export function MotionProvider({
               {
                 yPercent: amount,
                 ease: 'none',
+                force3D: true,
                 scrollTrigger: {
                   trigger: el.parentElement,
                   start: 'top bottom',
@@ -201,12 +207,15 @@ export function MotionProvider({
       })
     }
 
-    const refresh = () => ScrollTrigger.refresh()
+    let cancelled = false
+    const refresh = () => {
+      if (!cancelled) ScrollTrigger.refresh()
+    }
     window.addEventListener('load', refresh)
-    const timer = window.setTimeout(refresh, 1200)
+    void document.fonts?.ready.then(refresh)
 
     return () => {
-      window.clearTimeout(timer)
+      cancelled = true
       window.removeEventListener('load', refresh)
       document.removeEventListener('click', onClick)
       ctx?.revert()

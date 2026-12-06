@@ -27,6 +27,7 @@ function StepText({ step }: { step: (typeof PROCESS_STEPS)[number] }) {
 
 export function ProcessSection() {
   const root = useRef<HTMLElement>(null)
+  const activeRef = useRef(0)
   const [active, setActive] = useState(0)
 
   useEffect(() => {
@@ -36,12 +37,14 @@ export function ProcessSection() {
       const inners = gsap.utils.toArray<HTMLElement>('[data-step-inner]')
       const texts = gsap.utils.toArray<HTMLElement>('[data-step-text]')
 
+      gsap.set(imgs, { willChange: 'clip-path' })
+      gsap.set(inners, { willChange: 'transform', force3D: true })
       gsap.set(imgs.slice(1), { clipPath: 'inset(100% 0% 0% 0%)' })
-      gsap.set(texts.slice(1), { autoAlpha: 0, y: 48 })
+      gsap.set(texts.slice(1), { autoAlpha: 0, y: 48, force3D: true })
 
       const total = N - 1 + 0.6
       const tl = gsap.timeline({
-        defaults: { ease: 'power2.inOut' },
+        defaults: { ease: 'power2.inOut', force3D: true },
         scrollTrigger: {
           trigger: '[data-pin]',
           start: 'top top',
@@ -50,7 +53,13 @@ export function ProcessSection() {
           scrub: 0.7,
           anticipatePin: 1,
         },
-        onUpdate: () => setActive(Math.min(N - 1, Math.floor(tl.time() + 0.2))),
+        onUpdate: () => {
+          const next = Math.min(N - 1, Math.floor(tl.time() + 0.2))
+          if (next !== activeRef.current) {
+            activeRef.current = next
+            setActive(next)
+          }
+        },
       })
 
       tl.fromTo(inners[0], { scale: 1.15 }, { scale: 1, duration: 0.6, ease: 'none' }, 0)
@@ -63,7 +72,10 @@ export function ProcessSection() {
       }
       tl.to('[data-progress]', { scaleX: 1, duration: total, ease: 'none' }, 0)
       tl.to({}, { duration: 0.01 }, total)
-      return () => setActive(0)
+      return () => {
+        activeRef.current = 0
+        setActive(0)
+      }
     })
     return () => mm.revert()
   }, [])

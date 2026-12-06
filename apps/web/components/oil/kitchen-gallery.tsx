@@ -16,23 +16,37 @@ export function KitchenGallery() {
   useEffect(() => {
     const el = track.current
     if (!el) return
+    const cards = Array.from(el.querySelectorAll<HTMLElement>('[data-card]'))
     let frame = 0
+    let lastProgress = -1
+
     const update = () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        const max = el.scrollWidth - el.clientWidth
-        setProgress(max > 0 ? el.scrollLeft / max : 0)
-        const mid = el.getBoundingClientRect().left + el.clientWidth / 2
-        el.querySelectorAll<HTMLElement>('[data-card]').forEach((card) => {
+        // Batch all DOM reads before any writes to prevent forced synchronous layout thrashing
+        const width = el.clientWidth
+        const max = el.scrollWidth - width
+        const nextProgress = max > 0 ? el.scrollLeft / max : 0
+        const mid = el.getBoundingClientRect().left + width / 2
+        const shifts = cards.map((card) => {
           const r = card.getBoundingClientRect()
-          const offset = (r.left + r.width / 2 - mid) / el.clientWidth
-          card.style.setProperty('--shift', `${offset * -36}px`)
+          const offset = width > 0 ? (r.left + r.width / 2 - mid) / width : 0
+          return `${offset * -36}px`
         })
+
+        // Batch all DOM writes
+        for (let i = 0; i < cards.length; i += 1) {
+          cards[i].style.setProperty('--shift', shifts[i])
+        }
+        if (Math.abs(nextProgress - lastProgress) >= 0.002) {
+          lastProgress = nextProgress
+          setProgress(nextProgress)
+        }
       })
     }
     update()
     el.addEventListener('scroll', update, { passive: true })
-    window.addEventListener('resize', update)
+    window.addEventListener('resize', update, { passive: true })
     return () => {
       cancelAnimationFrame(frame)
       el.removeEventListener('scroll', update)

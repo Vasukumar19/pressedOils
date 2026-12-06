@@ -67,10 +67,27 @@ export function Navbar({
   ]
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 60)
-    onScroll()
+    let frame = 0
+    let lastScrolled = window.scrollY > 60
+    setScrolled(lastScrolled)
+
+    const onScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        const next = window.scrollY > 60
+        if (next !== lastScrolled) {
+          lastScrolled = next
+          setScrolled(next)
+        }
+      })
+    }
+
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+    }
   }, [])
 
   useEffect(() => {

@@ -13,7 +13,7 @@ import { ProductPurchase } from './product-purchase'
 function resolveProductPrimaryImage(product: PublicProductDto) {
   const image = product.images[0]
   return {
-    src: image?.url ?? '/images/hero-light.png',
+    src: image?.url ?? '/images/hero-light.webp',
     alt: image?.alt ?? `${product.name} bottle`,
     isPlaceholder: image ? isPlaceholderUrl(image.url) : true,
   }
