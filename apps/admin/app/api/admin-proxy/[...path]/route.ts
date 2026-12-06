@@ -5,7 +5,7 @@ function resolveApiBaseUrl(): string {
     process.env.API_INTERNAL_URL?.trim() ||
     process.env.NEXT_PUBLIC_API_URL?.trim() ||
     'http://localhost:4000'
-  return configured.replace(/\/+$/, '')
+  return configured.replace(/\/+$/, '').replace(/\/api$/i, '')
 }
 
 async function handleProxy(
