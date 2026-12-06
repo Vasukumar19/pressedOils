@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Inter, Cormorant_Garamond } from 'next/font/google'
 import { shouldShowSampleDataBanner } from '@pressedoils/shared'
+import { AdminAlertProvider } from '@/components/admin/admin-alert-provider'
 import { AdminSessionProvider } from '@/components/admin/admin-session-provider'
 import './globals.css'
 
@@ -49,7 +50,9 @@ export default function RootLayout({
             Sample database seed active — not connected to production inventory.
           </div>
         ) : null}
-        <AdminSessionProvider>{children}</AdminSessionProvider>
+        <AdminAlertProvider>
+          <AdminSessionProvider>{children}</AdminSessionProvider>
+        </AdminAlertProvider>
       </body>
     </html>
   )

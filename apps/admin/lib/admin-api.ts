@@ -5,17 +5,26 @@ import {
   type OwnerUpdateSettingsDto,
   type PublicSettingsResponseDto,
 } from '@pressedoils/shared'
+import { parseApiErrorDetails, pushAdminAlert } from './form-validation'
 
 export class AdminApiError extends Error {
   readonly status: number
   readonly code?: string
   readonly stepUpRequired: boolean
   readonly reasons?: string[]
+  readonly fieldErrors?: Record<string, string>
+  readonly items?: string[]
 
   constructor(
     message: string,
     status: number,
-    options?: { code?: string; stepUpRequired?: boolean; reasons?: string[] },
+    options?: {
+      code?: string
+      stepUpRequired?: boolean
+      reasons?: string[]
+      fieldErrors?: Record<string, string>
+      items?: string[]
+    },
   ) {
     super(message)
     this.name = 'AdminApiError'
@@ -23,6 +32,8 @@ export class AdminApiError extends Error {
     this.code = options?.code
     this.stepUpRequired = Boolean(options?.stepUpRequired || options?.code === 'STEP_UP_REQUIRED')
     this.reasons = options?.reasons
+    this.fieldErrors = options?.fieldErrors
+    this.items = options?.items
   }
 }
 
@@ -43,29 +54,52 @@ export async function adminFetch<T>(path: string, init: RequestInit = {}): Promi
   })
 
   if (!res.ok) {
-    let message = `Request failed (${res.status})`
+    let baseMessage = `Request failed (${res.status})`
     let code: string | undefined
     let reasons: string[] | undefined
+    let fieldErrors: Record<string, string> | undefined
+    let items: string[] = []
     try {
       const errJson = (await res.json()) as {
         message?: unknown
         code?: string
         reasons?: string[]
+        details?: unknown
       }
       if (typeof errJson.message === 'string') {
-        message = errJson.message
+        baseMessage = errJson.message
       } else if (Array.isArray(errJson.message)) {
-        message = errJson.message.join(', ')
+        baseMessage = errJson.message.join(', ')
       }
       code = errJson.code
       reasons = errJson.reasons
+      const parsed = parseApiErrorDetails({ details: errJson.details, reasons: errJson.reasons })
+      if (Object.keys(parsed.fieldErrors).length > 0) {
+        fieldErrors = parsed.fieldErrors
+      }
+      items = parsed.items
     } catch {
       // ignore non-json error bodies
     }
-    throw new AdminApiError(message, res.status, {
+
+    const stepUpRequired = code === 'STEP_UP_REQUIRED'
+    const fullMessage = items.length > 0 ? `${baseMessage}: ${items.join('; ')}` : baseMessage
+
+    if (!stepUpRequired && !(res.status === 401 && clean === 'auth/me')) {
+      pushAdminAlert({
+        kind: 'error',
+        title: items.length > 0 ? baseMessage : 'Action could not be completed',
+        message: items.length > 0 ? undefined : baseMessage,
+        items: items.length > 0 ? items : undefined,
+      })
+    }
+
+    throw new AdminApiError(fullMessage, res.status, {
       code,
-      stepUpRequired: code === 'STEP_UP_REQUIRED',
+      stepUpRequired,
       reasons,
+      fieldErrors,
+      items: items.length > 0 ? items : undefined,
     })
   }
 

@@ -35,3 +35,8 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
 }
+
+[data-invalid='true'] {
+  border-color: var(--color-error) !important;
+  box-shadow: 0 0 0 1px var(--color-error);
+}

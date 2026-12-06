@@ -254,16 +254,11 @@ export async function validateCartOnServer(
   const nextSessionToken = res.headers.get('x-cart-session')
 
   if (!res.ok) {
-    let message = `Unable to validate bag (${res.status})`
-    try {
-      const errBody = (await res.json()) as { message?: string }
-      if (typeof errBody?.message === 'string' && errBody.message.trim()) {
-        message = errBody.message
-      }
-    } catch {
-      // Fall back to generic status message
-    }
-    throw new ApiRequestError(message, res.status, url)
+    throw new ApiRequestError(
+      await readApiErrorMessage(res, `Unable to validate bag (${res.status})`),
+      res.status,
+      url,
+    )
   }
 
   const json: unknown = await res.json()
@@ -273,12 +268,70 @@ export async function validateCartOnServer(
   }
 }
 
+function formatWebFieldLabel(key: string): string {
+  const map: Record<string, string> = {
+    name: 'Full name',
+    phone: 'Mobile number',
+    email: 'Email',
+    line1: 'Street address',
+    city: 'City',
+    state: 'State',
+    pincode: 'Pincode',
+    dpdpConsent: 'Policy consent',
+    orderNumber: 'Order number',
+    body: 'Review text',
+    authorDisplay: 'Display name',
+  }
+  return map[key] ?? key.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+}
+
 async function readApiErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
-    const errBody = (await res.json()) as { message?: string }
-    if (typeof errBody?.message === 'string' && errBody.message.trim()) {
-      return errBody.message
+    const errBody = (await res.json()) as {
+      message?: unknown
+      details?: unknown
     }
+    let base = ''
+    if (typeof errBody?.message === 'string' && errBody.message.trim()) {
+      base = errBody.message.trim()
+    } else if (Array.isArray(errBody?.message)) {
+      base = errBody.message.filter((v): v is string => typeof v === 'string').join(', ')
+    }
+
+    const detailItems: string[] = []
+    if (
+      errBody?.details &&
+      typeof errBody.details === 'object' &&
+      !Array.isArray(errBody.details)
+    ) {
+      const detailsObj = errBody.details as Record<string, unknown>
+      const fieldMap =
+        detailsObj.fieldErrors &&
+        typeof detailsObj.fieldErrors === 'object' &&
+        !Array.isArray(detailsObj.fieldErrors)
+          ? (detailsObj.fieldErrors as Record<string, unknown>)
+          : detailsObj
+
+      for (const [k, v] of Object.entries(fieldMap)) {
+        if (k === 'formErrors') continue
+        if (Array.isArray(v)) {
+          const first = v.find((m): m is string => typeof m === 'string' && m.trim().length > 0)
+          if (first) detailItems.push(`${formatWebFieldLabel(k)}: ${first}`)
+        } else if (typeof v === 'string' && v.trim()) {
+          detailItems.push(`${formatWebFieldLabel(k)}: ${v}`)
+        }
+      }
+      if (Array.isArray(detailsObj.formErrors)) {
+        for (const m of detailsObj.formErrors) {
+          if (typeof m === 'string' && m.trim()) detailItems.push(m.trim())
+        }
+      }
+    }
+
+    if (detailItems.length > 0) {
+      return base ? `${base} — ${detailItems.join('; ')}` : detailItems.join('; ')
+    }
+    if (base) return base
   } catch {
     // Ignore parse error and fall back to status text
   }

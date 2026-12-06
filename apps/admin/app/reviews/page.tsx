@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ADMIN_PERMISSIONS, REVIEW_HIDE_REASON, type ReviewHideReason } from '@pressedoils/shared'
 import { AdminShell, type AdminShellContext } from '@/components/admin/admin-shell'
 import { adminApi, hasPerm } from '@/lib/admin-api'
+import { pushAdminAlert, validateFields } from '@/lib/form-validation'
 
 type ReviewFilter = 'HELD' | 'FLAGGED' | 'HIDDEN' | 'ALL'
 
@@ -80,10 +81,19 @@ function ReviewsWorkspace({ ctx }: { ctx: AdminShellContext }) {
   async function handleFlag(e: FormEvent) {
     e.preventDefault()
     if (!flagTarget) return
+    const check = validateFields([
+      {
+        key: 'flagReason',
+        label: 'Flag Reason',
+        error: flagReason.trim().length >= 3 ? null : 'Enter a reason (at least 3 characters)',
+      },
+    ])
+    if (!check.ok) return
     setError(null)
     try {
-      await adminApi.flagReview(flagTarget.id, flagReason)
+      await adminApi.flagReview(flagTarget.id, flagReason.trim())
       setNotice(`Flagged review for Owner attention.`)
+      pushAdminAlert({ kind: 'success', title: 'Review flagged' })
       setFlagTarget(null)
       setFlagReason('')
       await load()
@@ -94,40 +104,72 @@ function ReviewsWorkspace({ ctx }: { ctx: AdminShellContext }) {
 
   async function handleApprove(reviewId: string) {
     setError(null)
-    await ctx.runWithStepUp(async () => {
-      await adminApi.approveReview(reviewId)
-      setNotice('Review approved and published.')
-      await load()
-    })
+    try {
+      await ctx.runWithStepUp(async () => {
+        await adminApi.approveReview(reviewId)
+        setNotice('Review approved and published.')
+        pushAdminAlert({ kind: 'success', title: 'Review approved' })
+        await load()
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to approve review')
+    }
   }
 
   async function handleHide(e: FormEvent) {
     e.preventDefault()
     if (!hideTarget) return
+    const check = validateFields([
+      {
+        key: 'hideNote',
+        label: 'Moderation Note',
+        error:
+          hideNote.trim().length >= 3 ? null : 'Enter a moderation note (at least 3 characters)',
+      },
+    ])
+    if (!check.ok) return
     setError(null)
-    await ctx.runWithStepUp(async () => {
-      await adminApi.hideReview(hideTarget.id, {
-        reasonCode: hideReasonCode,
-        note: hideNote,
+    try {
+      await ctx.runWithStepUp(async () => {
+        await adminApi.hideReview(hideTarget.id, {
+          reasonCode: hideReasonCode,
+          note: hideNote.trim(),
+        })
+        setNotice('Review hidden and aggregate recomputed.')
+        pushAdminAlert({ kind: 'success', title: 'Review hidden' })
+        setHideTarget(null)
+        setHideNote('')
+        await load()
       })
-      setNotice('Review hidden and aggregate recomputed.')
-      setHideTarget(null)
-      setHideNote('')
-      await load()
-    })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to hide review')
+    }
   }
 
   async function handleReply(e: FormEvent) {
     e.preventDefault()
     if (!replyTarget) return
+    const check = validateFields([
+      {
+        key: 'replyText',
+        label: 'Owner Reply',
+        error: replyText.trim().length >= 2 ? null : 'Enter a reply (at least 2 characters)',
+      },
+    ])
+    if (!check.ok) return
     setError(null)
-    await ctx.runWithStepUp(async () => {
-      await adminApi.replyToReview(replyTarget.id, replyText)
-      setNotice('Owner reply saved.')
-      setReplyTarget(null)
-      setReplyText('')
-      await load()
-    })
+    try {
+      await ctx.runWithStepUp(async () => {
+        await adminApi.replyToReview(replyTarget.id, replyText.trim())
+        setNotice('Owner reply saved.')
+        pushAdminAlert({ kind: 'success', title: 'Owner reply saved' })
+        setReplyTarget(null)
+        setReplyText('')
+        await load()
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save reply')
+    }
   }
 
   return (

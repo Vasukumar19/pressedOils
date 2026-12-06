@@ -12,6 +12,7 @@ import {
   hasPerm,
   uploadAssetViaQuarantine,
 } from '@/lib/admin-api'
+import { pushAdminAlert, validateFields } from '@/lib/form-validation'
 
 function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; productId: string }) {
   const [product, setProduct] = useState<AdminProductDetail | null>(null)
@@ -98,6 +99,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       })
       syncFromProduct(updated)
       setStatus('Product details saved.')
+      pushAdminAlert({ kind: 'success', title: 'Product saved' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed')
     } finally {
@@ -106,13 +108,24 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
   }
 
   async function handleTogglePublish(nextActive: boolean) {
+    if (nextActive && product && !product.activationCheck.allowed) {
+      setError(`Cannot publish yet: ${product.activationCheck.reasons.join('; ')}`)
+      pushAdminAlert({
+        kind: 'error',
+        title: 'Product is missing launch requirements',
+        items: product.activationCheck.reasons,
+      })
+      return
+    }
     setError(null)
     setStatus(null)
     setBusy(true)
     try {
       const updated = await adminApi.publishProduct(productId, nextActive)
       syncFromProduct(updated)
-      setStatus(nextActive ? 'Product published to storefront.' : 'Product moved back to draft.')
+      const msg = nextActive ? 'Product published to storefront.' : 'Product moved back to draft.'
+      setStatus(msg)
+      pushAdminAlert({ kind: 'success', title: msg })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Publish failed')
     } finally {
@@ -122,7 +135,20 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
 
   async function handleUploadImage(e: FormEvent) {
     e.preventDefault()
-    if (!imgFile || busy) return
+    if (busy) return
+    const check = validateFields([
+      {
+        key: 'imgFile',
+        label: 'Image File',
+        error: imgFile ? null : 'Please choose a JPEG, PNG, or WebP image file',
+      },
+      {
+        key: 'imgAlt',
+        label: 'Image Alt Text',
+        error: imgAlt.trim().length >= 3 ? null : 'Enter descriptive alt text (at least 3 chars)',
+      },
+    ])
+    if (!check.ok || !imgFile) return
     setError(null)
     setStatus(null)
     setBusy(true)
@@ -142,6 +168,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       setImgFile(null)
       setImgAlt('')
       setStatus('Image verified (EXIF stripped, WebP generated) and attached.')
+      pushAdminAlert({ kind: 'success', title: 'Image uploaded & attached' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Image upload failed')
     } finally {
@@ -156,6 +183,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       const updated = await adminApi.deleteProductImage(productId, imageId)
       syncFromProduct(updated)
       setStatus('Image removed.')
+      pushAdminAlert({ kind: 'success', title: 'Image removed' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to remove image')
     }
@@ -184,6 +212,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       setPriceRupees('')
       setMrpRupees('')
       setStatus('Variant added.')
+      pushAdminAlert({ kind: 'success', title: 'Variant added' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Variant save failed')
     } finally {
@@ -194,19 +223,36 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
   async function handleAdjustStock(variantId: string) {
     setError(null)
     setStatus(null)
-    const delta = Number(stockDeltaMap[variantId] ?? '0')
+    const rawDelta = (stockDeltaMap[variantId] ?? '').trim()
+    const delta = Number(rawDelta)
     const reason = stockReasonMap[variantId] || 'RESTOCK'
     const note = (stockNoteMap[variantId] ?? '').trim()
+    const check = validateFields([
+      {
+        key: `delta-${variantId}`,
+        label: 'Stock Delta (+/- units)',
+        error:
+          rawDelta !== '' && Number.isInteger(delta) && delta !== 0
+            ? null
+            : 'Enter a non-zero whole number (e.g. 10 or -2)',
+      },
+      {
+        key: `note-${variantId}`,
+        label: 'Stock Adjustment Note',
+        error: note.length >= 3 ? null : 'Enter a short reason note (at least 3 characters)',
+      },
+    ])
+    if (!check.ok) return
     try {
       const res = await adminApi.adjustStock(variantId, { delta, reason, note })
       setStockDeltaMap((prev) => ({ ...prev, [variantId]: '' }))
       setStockNoteMap((prev) => ({ ...prev, [variantId]: '' }))
       await load()
-      setStatus(
-        res.needsReview
-          ? `Stock updated to ${res.newStock}. Flagged for OWNER review.`
-          : `Stock updated to ${res.newStock}.`,
-      )
+      const msg = res.needsReview
+        ? `Stock updated to ${res.newStock}. Flagged for OWNER review.`
+        : `Stock updated to ${res.newStock}.`
+      setStatus(msg)
+      pushAdminAlert({ kind: 'success', title: msg })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Stock adjustment rejected')
     }

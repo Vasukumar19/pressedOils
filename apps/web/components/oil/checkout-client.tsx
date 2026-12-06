@@ -131,6 +131,7 @@ export function CheckoutClient() {
   const [submitting, setSubmitting] = useState(false)
   const [verifyingPayment, setVerifyingPayment] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [pendingSession, setPendingSession] = useState<CheckoutResponseDto | null>(null)
   const [showMockModal, setShowMockModal] = useState(false)
   const [countdownMs, setCountdownMs] = useState<number | null>(null)
@@ -410,11 +411,14 @@ export function CheckoutClient() {
     e.preventDefault()
     if (submitting || verifyingPayment) return
     setErrorMessage(null)
+    setFieldErrors({})
 
     if (paymentMethod === PAYMENT_METHOD.COD && !phoneVerificationToken) {
       setErrorMessage(
         'Please verify your mobile number via SMS OTP in step 3 before placing a COD / Pay-at-Store order.',
       )
+      const otpEl = document.getElementById('checkout-otp-section')
+      otpEl?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
 
@@ -458,8 +462,45 @@ export function CheckoutClient() {
 
     const parsed = checkoutRequestSchema.safeParse(payloadCandidate)
     if (!parsed.success) {
-      const firstIssue = parsed.error.issues[0]
-      setErrorMessage(firstIssue?.message ?? 'Please review the highlighted details and try again.')
+      const pathToFieldKey: Record<string, { key: string; elementId: string; label: string }> = {
+        'contact.name': { key: 'name', elementId: 'checkout-name', label: 'Full name' },
+        'contact.phone': { key: 'phone', elementId: 'checkout-phone', label: 'Mobile number' },
+        'contact.email': { key: 'email', elementId: 'checkout-email', label: 'Email' },
+        'address.pincode': { key: 'pincode', elementId: 'checkout-pincode', label: 'Pincode' },
+        'address.city': { key: 'city', elementId: 'checkout-city', label: 'City' },
+        'address.line1': { key: 'line1', elementId: 'checkout-line1', label: 'Street address' },
+        'address.state': { key: 'state', elementId: 'checkout-state', label: 'State' },
+        dpdpConsent: { key: 'dpdpConsent', elementId: 'checkout-dpdp', label: 'Policy consent' },
+      }
+      const nextErrors: Record<string, string> = {}
+      const missingLabels: string[] = []
+      let firstElementId: string | null = null
+
+      for (const issue of parsed.error.issues) {
+        const joined = issue.path.join('.')
+        const mapped = pathToFieldKey[joined]
+        if (mapped) {
+          if (!nextErrors[mapped.key]) {
+            nextErrors[mapped.key] = issue.message
+            missingLabels.push(mapped.label)
+          }
+          if (!firstElementId) firstElementId = mapped.elementId
+        }
+      }
+
+      setFieldErrors(nextErrors)
+      if (missingLabels.length > 0) {
+        setErrorMessage(`Please check required fields: ${missingLabels.join(', ')}.`)
+      } else {
+        setErrorMessage(
+          parsed.error.issues[0]?.message ?? 'Please review the highlighted details and try again.',
+        )
+      }
+      if (firstElementId) {
+        const target = document.getElementById(firstElementId)
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        target?.focus({ preventScroll: true })
+      }
       return
     }
 
@@ -642,11 +683,18 @@ export function CheckoutClient() {
                   type="text"
                   required
                   autoComplete="name"
+                  aria-invalid={Boolean(fieldErrors.name)}
                   value={contactName}
-                  onChange={(e) => setContactName(e.target.value)}
+                  onChange={(e) => {
+                    setContactName(e.target.value)
+                    if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: '' }))
+                  }}
                   placeholder="Enter your full name"
-                  className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
+                  className={`bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm ${
+                    fieldErrors.name ? 'border-error ring-error ring-1' : 'border-forest/30'
+                  }`}
                 />
+                {fieldErrors.name ? <p className="text-error text-xs">{fieldErrors.name}</p> : null}
               </div>
               <div className="space-y-1.5">
                 <label
@@ -660,11 +708,20 @@ export function CheckoutClient() {
                   type="tel"
                   required
                   autoComplete="tel-national"
+                  aria-invalid={Boolean(fieldErrors.phone)}
                   value={contactPhone}
-                  onChange={(e) => handlePhoneInputChange(e.target.value)}
+                  onChange={(e) => {
+                    handlePhoneInputChange(e.target.value)
+                    if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: '' }))
+                  }}
                   placeholder="10-digit mobile (e.g. 9876543210)"
-                  className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 font-mono text-sm"
+                  className={`bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 font-mono text-sm ${
+                    fieldErrors.phone ? 'border-error ring-error ring-1' : 'border-forest/30'
+                  }`}
                 />
+                {fieldErrors.phone ? (
+                  <p className="text-error text-xs">{fieldErrors.phone}</p>
+                ) : null}
               </div>
               <div className="space-y-1.5">
                 <label
@@ -677,11 +734,20 @@ export function CheckoutClient() {
                   id="checkout-email"
                   type="email"
                   autoComplete="email"
+                  aria-invalid={Boolean(fieldErrors.email)}
                   value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
+                  onChange={(e) => {
+                    setContactEmail(e.target.value)
+                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }))
+                  }}
                   placeholder="you@example.com"
-                  className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
+                  className={`bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm ${
+                    fieldErrors.email ? 'border-error ring-error ring-1' : 'border-forest/30'
+                  }`}
                 />
+                {fieldErrors.email ? (
+                  <p className="text-error text-xs">{fieldErrors.email}</p>
+                ) : null}
               </div>
             </div>
           </fieldset>
@@ -769,11 +835,21 @@ export function CheckoutClient() {
                       inputMode="numeric"
                       maxLength={6}
                       required
+                      aria-invalid={Boolean(fieldErrors.pincode)}
                       value={pincodeInput}
-                      onChange={(e) => handlePincodeChange(e.target.value)}
+                      onChange={(e) => {
+                        handlePincodeChange(e.target.value)
+                        if (fieldErrors.pincode)
+                          setFieldErrors((prev) => ({ ...prev, pincode: '' }))
+                      }}
                       placeholder="e.g. 600001"
-                      className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 font-mono text-sm"
+                      className={`bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 font-mono text-sm ${
+                        fieldErrors.pincode ? 'border-error ring-error ring-1' : 'border-forest/30'
+                      }`}
                     />
+                    {fieldErrors.pincode ? (
+                      <p className="text-error text-xs">{fieldErrors.pincode}</p>
+                    ) : null}
                     {validation?.pincode ? (
                       validation.pincode.serviceable ? (
                         <p className="text-success text-xs">
@@ -800,11 +876,20 @@ export function CheckoutClient() {
                       type="text"
                       required
                       autoComplete="address-level2"
+                      aria-invalid={Boolean(fieldErrors.city)}
                       value={city}
-                      onChange={(e) => setCity(e.target.value)}
+                      onChange={(e) => {
+                        setCity(e.target.value)
+                        if (fieldErrors.city) setFieldErrors((prev) => ({ ...prev, city: '' }))
+                      }}
                       placeholder="City"
-                      className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
+                      className={`bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm ${
+                        fieldErrors.city ? 'border-error ring-error ring-1' : 'border-forest/30'
+                      }`}
                     />
+                    {fieldErrors.city ? (
+                      <p className="text-error text-xs">{fieldErrors.city}</p>
+                    ) : null}
                   </div>
                   <div className="space-y-1.5 sm:col-span-2">
                     <label
@@ -818,11 +903,20 @@ export function CheckoutClient() {
                       type="text"
                       required
                       autoComplete="address-line1"
+                      aria-invalid={Boolean(fieldErrors.line1)}
                       value={addressLine1}
-                      onChange={(e) => setAddressLine1(e.target.value)}
+                      onChange={(e) => {
+                        setAddressLine1(e.target.value)
+                        if (fieldErrors.line1) setFieldErrors((prev) => ({ ...prev, line1: '' }))
+                      }}
                       placeholder="House / flat number, street name"
-                      className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
+                      className={`bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm ${
+                        fieldErrors.line1 ? 'border-error ring-error ring-1' : 'border-forest/30'
+                      }`}
                     />
+                    {fieldErrors.line1 ? (
+                      <p className="text-error text-xs">{fieldErrors.line1}</p>
+                    ) : null}
                   </div>
                   <div className="space-y-1.5">
                     <label
@@ -853,11 +947,20 @@ export function CheckoutClient() {
                       type="text"
                       required
                       autoComplete="address-level1"
+                      aria-invalid={Boolean(fieldErrors.state)}
                       value={stateName}
-                      onChange={(e) => setStateName(e.target.value)}
+                      onChange={(e) => {
+                        setStateName(e.target.value)
+                        if (fieldErrors.state) setFieldErrors((prev) => ({ ...prev, state: '' }))
+                      }}
                       placeholder="State"
-                      className="border-forest/30 bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm"
+                      className={`bg-ivory text-forest placeholder:text-sage/70 focus-visible:border-forest min-h-11 w-full border px-3.5 text-sm ${
+                        fieldErrors.state ? 'border-error ring-error ring-1' : 'border-forest/30'
+                      }`}
                     />
+                    {fieldErrors.state ? (
+                      <p className="text-error text-xs">{fieldErrors.state}</p>
+                    ) : null}
                   </div>
                 </div>
                 {accountCustomer ? (
@@ -996,38 +1099,51 @@ export function CheckoutClient() {
               ) : null}
 
               {paymentMethod === PAYMENT_METHOD.COD && codEligibility.allowed ? (
-                phoneVerificationToken ? (
-                  <div className="border-forest/20 bg-champagne/40 flex items-center justify-between border p-4 text-xs">
-                    <span className="text-forest flex items-center gap-2 font-semibold">
-                      <ShieldCheck className="text-bronze size-4" aria-hidden />
-                      Mobile verified via SMS OTP
-                    </span>
-                    <span className="text-success font-semibold">Verified ✓</span>
-                  </div>
-                ) : (
-                  <MobileOtpPanel
-                    purpose="COD_CHECKOUT"
-                    phone={contactPhone}
-                    onPhoneChange={handlePhoneInputChange}
-                    title="Verify mobile via SMS OTP for COD / Pay at store"
-                    onVerified={(res) => {
-                      setContactPhone(res.phone)
-                      if (res.verificationToken) setPhoneVerificationToken(res.verificationToken)
-                      if (res.customer) setAccountCustomer(res.customer)
-                    }}
-                  />
-                )
+                <div id="checkout-otp-section">
+                  {phoneVerificationToken ? (
+                    <div className="border-forest/20 bg-champagne/40 flex items-center justify-between border p-4 text-xs">
+                      <span className="text-forest flex items-center gap-2 font-semibold">
+                        <ShieldCheck className="text-bronze size-4" aria-hidden />
+                        Mobile verified via SMS OTP
+                      </span>
+                      <span className="text-success font-semibold">Verified ✓</span>
+                    </div>
+                  ) : (
+                    <MobileOtpPanel
+                      purpose="COD_CHECKOUT"
+                      phone={contactPhone}
+                      onPhoneChange={handlePhoneInputChange}
+                      title="Verify mobile via SMS OTP for COD / Pay at store"
+                      onVerified={(res) => {
+                        setContactPhone(res.phone)
+                        if (res.verificationToken) setPhoneVerificationToken(res.verificationToken)
+                        if (res.customer) setAccountCustomer(res.customer)
+                      }}
+                    />
+                  )}
+                </div>
               ) : null}
             </div>
           </fieldset>
 
           {/* Consent checkboxes (unticked by default) */}
-          <div className="border-forest/15 bg-ivory space-y-3 border p-5 sm:p-6">
+          <div
+            className={`bg-ivory space-y-3 border p-5 sm:p-6 ${
+              fieldErrors.dpdpConsent ? 'border-error ring-error ring-1' : 'border-forest/15'
+            }`}
+          >
             <label className="flex min-h-11 cursor-pointer items-start gap-3 text-xs leading-relaxed">
               <input
+                id="checkout-dpdp"
                 type="checkbox"
                 checked={dpdpConsent}
-                onChange={(e) => setDpdpConsent(e.target.checked)}
+                aria-invalid={Boolean(fieldErrors.dpdpConsent)}
+                onChange={(e) => {
+                  setDpdpConsent(e.target.checked)
+                  if (fieldErrors.dpdpConsent) {
+                    setFieldErrors((prev) => ({ ...prev, dpdpConsent: '' }))
+                  }
+                }}
                 className="accent-forest mt-0.5 size-5 shrink-0"
               />
               <span>
@@ -1062,6 +1178,10 @@ export function CheckoutClient() {
               </span>
             </label>
 
+            {fieldErrors.dpdpConsent ? (
+              <p className="text-error text-xs">{fieldErrors.dpdpConsent}</p>
+            ) : null}
+
             <label className="text-sage flex min-h-11 cursor-pointer items-start gap-3 text-xs leading-relaxed">
               <input
                 type="checkbox"
@@ -1075,6 +1195,16 @@ export function CheckoutClient() {
               </span>
             </label>
           </div>
+
+          {errorMessage ? (
+            <div
+              role="alert"
+              className="border-error/40 bg-error-bg text-error flex items-start gap-3 border p-4 text-sm"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <p>{errorMessage}</p>
+            </div>
+          ) : null}
 
           <button
             type="submit"

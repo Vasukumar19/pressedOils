@@ -1,12 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { ADMIN_PERMISSIONS, formatPaiseToInr } from '@pressedoils/shared'
 import { ArrowLeft } from 'lucide-react'
 import { AdminShell, type AdminShellContext } from '@/components/admin/admin-shell'
 import { adminApi, hasPerm } from '@/lib/admin-api'
+import { pushAdminAlert, validateFields } from '@/lib/form-validation'
 
 interface OrderDetailShape {
   id: string
@@ -68,8 +69,15 @@ function OrderDetailContent({ ctx, orderId }: { ctx: AdminShellContext; orderId:
   const [pickupFallbackId, setPickupFallbackId] = useState('')
   const [actionReason, setActionReason] = useState('')
   const [refundRupees, setRefundRupees] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
+
+  const trackingUrlRef = useRef<HTMLInputElement>(null)
+  const pickupCodeRef = useRef<HTMLInputElement>(null)
+  const pickupFallbackRef = useRef<HTMLInputElement>(null)
+  const actionReasonRef = useRef<HTMLInputElement>(null)
+  const refundRupeesRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     try {
@@ -92,11 +100,14 @@ function OrderDetailContent({ ctx, orderId }: { ctx: AdminShellContext; orderId:
   ) {
     setError(null)
     setStatusMsg(null)
+    setFieldErrors({})
     try {
       const exec = () => adminApi.orderAction(orderId, action, body, opts?.idempotencyKey)
       const res = opts?.stepUp ? await ctx.runWithStepUp(exec) : await exec()
       if (res) {
-        setStatusMsg(`Action "${action}" completed.`)
+        const msg = `Action "${action}" completed.`
+        setStatusMsg(msg)
+        pushAdminAlert({ kind: 'success', title: 'Order updated', message: msg })
         await load()
       }
     } catch (err) {
@@ -260,21 +271,58 @@ function OrderDetailContent({ ctx, orderId }: { ctx: AdminShellContext; orderId:
 
               {order.orderStatus === 'PACKED' && order.fulfilmentMethod === 'DELIVERY' ? (
                 <div className="border-forest/15 space-y-2 border-t pt-3">
+                  <label
+                    htmlFor="order-tracking-url"
+                    className="text-sage block text-[11px] uppercase"
+                  >
+                    Carrier tracking URL (optional)
+                  </label>
                   <input
+                    id="order-tracking-url"
+                    ref={trackingUrlRef}
                     type="url"
                     placeholder="Carrier tracking URL (https://...)"
                     value={trackingUrl}
-                    onChange={(e) => setTrackingUrl(e.target.value)}
-                    className="border-forest/30 bg-ivory min-h-11 w-full border px-3 text-xs"
+                    onChange={(e) => {
+                      setTrackingUrl(e.target.value)
+                      setFieldErrors((prev) => ({ ...prev, trackingUrl: '' }))
+                    }}
+                    className={`bg-ivory min-h-11 w-full border px-3 text-xs ${
+                      fieldErrors.trackingUrl
+                        ? 'border-error ring-error ring-1'
+                        : 'border-forest/30'
+                    }`}
                   />
+                  {fieldErrors.trackingUrl ? (
+                    <p className="text-error text-[11px]">{fieldErrors.trackingUrl}</p>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() =>
-                      void runAction(
-                        'ship',
-                        trackingUrl.trim() ? { trackingUrl: trackingUrl.trim() } : {},
-                      )
-                    }
+                    onClick={() => {
+                      const trimmed = trackingUrl.trim()
+                      if (trimmed) {
+                        let validUrl: boolean
+                        try {
+                          const u = new URL(trimmed)
+                          validUrl = u.protocol === 'https:' || u.protocol === 'http:'
+                        } catch {
+                          validUrl = false
+                        }
+                        if (!validUrl) {
+                          const res = validateFields([
+                            {
+                              key: 'trackingUrl',
+                              label: 'Tracking URL',
+                              error: 'Must be a valid http(s) URL',
+                              element: trackingUrlRef.current,
+                            },
+                          ])
+                          setFieldErrors(res.fieldErrors)
+                          return
+                        }
+                      }
+                      void runAction('ship', trimmed ? { trackingUrl: trimmed } : {})
+                    }}
                     className="bg-forest text-ivory min-h-11 w-full px-4 text-xs font-semibold uppercase"
                   >
                     Mark Shipped
@@ -284,37 +332,100 @@ function OrderDetailContent({ ctx, orderId }: { ctx: AdminShellContext; orderId:
 
               {order.orderStatus === 'READY_FOR_PICKUP' ? (
                 <div className="border-forest/15 space-y-2 border-t pt-3">
+                  <label
+                    htmlFor="order-pickup-code"
+                    className="text-sage block text-[11px] uppercase"
+                  >
+                    Customer 6-digit pickup code <span className="text-error">*</span>
+                  </label>
                   <input
+                    id="order-pickup-code"
+                    ref={pickupCodeRef}
                     type="text"
                     placeholder="Customer 6-digit pickup code"
                     value={pickupCode}
-                    onChange={(e) => setPickupCode(e.target.value)}
-                    className="border-forest/30 bg-ivory min-h-11 w-full border px-3 font-mono text-xs"
+                    onChange={(e) => {
+                      setPickupCode(e.target.value)
+                      setFieldErrors((prev) => ({ ...prev, pickupCode: '' }))
+                    }}
+                    className={`bg-ivory min-h-11 w-full border px-3 font-mono text-xs ${
+                      fieldErrors.pickupCode ? 'border-error ring-error ring-1' : 'border-forest/30'
+                    }`}
                   />
+                  {fieldErrors.pickupCode ? (
+                    <p className="text-error text-[11px]">{fieldErrors.pickupCode}</p>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() =>
-                      void runAction('pickup-complete', { pickupCode: pickupCode.trim() })
-                    }
+                    onClick={() => {
+                      const code = pickupCode.trim()
+                      const check = validateFields([
+                        {
+                          key: 'pickupCode',
+                          label: 'Pickup Code',
+                          error: /^\d{6}$/.test(code) ? null : 'Enter the 6-digit pickup code',
+                          element: pickupCodeRef.current,
+                        },
+                      ])
+                      if (!check.ok) {
+                        setFieldErrors(check.fieldErrors)
+                        return
+                      }
+                      void runAction('pickup-complete', { pickupCode: code })
+                    }}
                     className="bg-forest text-ivory min-h-11 w-full px-4 text-xs font-semibold uppercase"
                   >
                     Verify Code &amp; Complete Pickup
                   </button>
+                  <label
+                    htmlFor="order-fallback-id"
+                    className="text-sage block pt-1 text-[11px] uppercase"
+                  >
+                    Counter fallback photo-ID note <span className="text-error">*</span>
+                  </label>
                   <input
+                    id="order-fallback-id"
+                    ref={pickupFallbackRef}
                     type="text"
                     placeholder="Counter fallback photo-ID note"
                     value={pickupFallbackId}
-                    onChange={(e) => setPickupFallbackId(e.target.value)}
-                    className="border-forest/30 bg-ivory min-h-11 w-full border px-3 text-xs"
+                    onChange={(e) => {
+                      setPickupFallbackId(e.target.value)
+                      setFieldErrors((prev) => ({ ...prev, pickupFallbackId: '' }))
+                    }}
+                    className={`bg-ivory min-h-11 w-full border px-3 text-xs ${
+                      fieldErrors.pickupFallbackId
+                        ? 'border-error ring-error ring-1'
+                        : 'border-forest/30'
+                    }`}
                   />
+                  {fieldErrors.pickupFallbackId ? (
+                    <p className="text-error text-[11px]">{fieldErrors.pickupFallbackId}</p>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      const refNote = pickupFallbackId.trim()
+                      const check = validateFields([
+                        {
+                          key: 'pickupFallbackId',
+                          label: 'Photo-ID Reference',
+                          error:
+                            refNote.length >= 3
+                              ? null
+                              : 'Enter at least 3 characters for customer photo-ID reference',
+                          element: pickupFallbackRef.current,
+                        },
+                      ])
+                      if (!check.ok) {
+                        setFieldErrors(check.fieldErrors)
+                        return
+                      }
                       void runAction('pickup-complete', {
                         fallbackVerified: true,
-                        fallbackIdReference: pickupFallbackId.trim(),
+                        fallbackIdReference: refNote,
                       })
-                    }
+                    }}
                     className="border-forest text-forest min-h-11 w-full border px-4 text-xs font-semibold uppercase"
                   >
                     Counter Photo-ID Fallback Pickup
@@ -326,18 +437,51 @@ function OrderDetailContent({ ctx, orderId }: { ctx: AdminShellContext; orderId:
 
           <section className="border-forest/15 bg-ivory space-y-3 border p-5 text-xs">
             <h3 className="font-serif text-xl font-medium">Cancellation &amp; Refunds</h3>
-            <input
-              type="text"
-              placeholder="Mandatory reason for cancellation / refund"
-              value={actionReason}
-              onChange={(e) => setActionReason(e.target.value)}
-              className="border-forest/30 bg-ivory min-h-11 w-full border px-3 text-xs"
-            />
+            <div className="space-y-1">
+              <label
+                htmlFor="order-action-reason"
+                className="text-sage block text-[11px] uppercase"
+              >
+                Reason (required for cancel / refund) <span className="text-error">*</span>
+              </label>
+              <input
+                id="order-action-reason"
+                ref={actionReasonRef}
+                type="text"
+                placeholder="Mandatory reason (min 3 chars)"
+                value={actionReason}
+                onChange={(e) => {
+                  setActionReason(e.target.value)
+                  setFieldErrors((prev) => ({ ...prev, actionReason: '' }))
+                }}
+                className={`bg-ivory min-h-11 w-full border px-3 text-xs ${
+                  fieldErrors.actionReason ? 'border-error ring-error ring-1' : 'border-forest/30'
+                }`}
+              />
+              {fieldErrors.actionReason ? (
+                <p className="text-error text-[11px]">{fieldErrors.actionReason}</p>
+              ) : null}
+            </div>
 
             {canRequestCancel ? (
               <button
                 type="button"
-                onClick={() => void runAction('request-cancel', { reason: actionReason.trim() })}
+                onClick={() => {
+                  const reason = actionReason.trim()
+                  const check = validateFields([
+                    {
+                      key: 'actionReason',
+                      label: 'Reason',
+                      error: reason.length >= 3 ? null : 'Enter a reason (at least 3 characters)',
+                      element: actionReasonRef.current,
+                    },
+                  ])
+                  if (!check.ok) {
+                    setFieldErrors(check.fieldErrors)
+                    return
+                  }
+                  void runAction('request-cancel', { reason })
+                }}
                 className="border-bronze text-bronze min-h-11 w-full border px-4 text-xs font-semibold uppercase"
               >
                 Staff: Request Cancellation (Alerts Owner)
@@ -347,9 +491,22 @@ function OrderDetailContent({ ctx, orderId }: { ctx: AdminShellContext; orderId:
             {canCancel ? (
               <button
                 type="button"
-                onClick={() =>
-                  void runAction('cancel', { reason: actionReason.trim() }, { stepUp: true })
-                }
+                onClick={() => {
+                  const reason = actionReason.trim()
+                  const check = validateFields([
+                    {
+                      key: 'actionReason',
+                      label: 'Reason',
+                      error: reason.length >= 3 ? null : 'Enter a reason (at least 3 characters)',
+                      element: actionReasonRef.current,
+                    },
+                  ])
+                  if (!check.ok) {
+                    setFieldErrors(check.fieldErrors)
+                    return
+                  }
+                  void runAction('cancel', { reason }, { stepUp: true })
+                }}
                 className="border-error text-error hover:bg-error hover:text-ivory min-h-11 w-full border px-4 text-xs font-semibold uppercase"
               >
                 Owner (Step-Up): Cancel &amp; Restore Stock
@@ -359,27 +516,58 @@ function OrderDetailContent({ ctx, orderId }: { ctx: AdminShellContext; orderId:
             {canRefund ? (
               <div className="border-forest/15 space-y-2 border-t pt-3">
                 <input
+                  ref={refundRupeesRef}
                   type="number"
                   min="1"
                   placeholder="Optional partial refund (₹) — blank = full"
                   value={refundRupees}
-                  onChange={(e) => setRefundRupees(e.target.value)}
-                  className="border-forest/30 bg-ivory min-h-11 w-full border px-3 font-mono text-xs"
+                  onChange={(e) => {
+                    setRefundRupees(e.target.value)
+                    setFieldErrors((prev) => ({ ...prev, refundRupees: '' }))
+                  }}
+                  className={`bg-ivory min-h-11 w-full border px-3 font-mono text-xs ${
+                    fieldErrors.refundRupees ? 'border-error ring-error ring-1' : 'border-forest/30'
+                  }`}
                 />
+                {fieldErrors.refundRupees ? (
+                  <p className="text-error text-[11px]">{fieldErrors.refundRupees}</p>
+                ) : null}
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const reason = actionReason.trim()
+                    const rupeesVal = refundRupees.trim()
+                    const parsedRupees = Number(rupeesVal)
+                    const check = validateFields([
+                      {
+                        key: 'actionReason',
+                        label: 'Reason',
+                        error: reason.length >= 3 ? null : 'Enter a reason (at least 3 characters)',
+                        element: actionReasonRef.current,
+                      },
+                      {
+                        key: 'refundRupees',
+                        label: 'Refund Amount',
+                        error:
+                          !rupeesVal || (Number.isFinite(parsedRupees) && parsedRupees > 0)
+                            ? null
+                            : 'Refund amount must be greater than ₹0',
+                        element: refundRupeesRef.current,
+                      },
+                    ])
+                    if (!check.ok) {
+                      setFieldErrors(check.fieldErrors)
+                      return
+                    }
                     void runAction(
                       'refund',
                       {
-                        reason: actionReason.trim(),
-                        ...(refundRupees.trim()
-                          ? { amountPaise: Math.round(Number(refundRupees) * 100) }
-                          : {}),
+                        reason,
+                        ...(rupeesVal ? { amountPaise: Math.round(parsedRupees * 100) } : {}),
                       },
                       { stepUp: true, idempotencyKey: `adm-refund-${Date.now()}` },
                     )
-                  }
+                  }}
                   className="bg-error text-ivory min-h-11 w-full px-4 text-xs font-semibold uppercase"
                 >
                   Owner (Step-Up): Issue Gateway Refund
