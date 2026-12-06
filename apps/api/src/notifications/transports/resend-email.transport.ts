@@ -93,10 +93,29 @@ export class ResendEmailTransport implements EmailTransport {
         },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
+      if (res.ok) {
+        return {
+          ok: true,
+          provider: this.providerName,
+          details: 'Resend API reachable',
+        }
+      }
+      // Sending-only Resend keys intentionally return 401 restricted_api_key on GET /domains
+      // while still being valid and least-privilege for POST /emails.
+      if (res.status === 401) {
+        const body = (await res.json().catch(() => null)) as { name?: string } | null
+        if (body?.name === 'restricted_api_key') {
+          return {
+            ok: true,
+            provider: this.providerName,
+            details: 'Resend API reachable (sending-only key)',
+          }
+        }
+      }
       return {
-        ok: res.ok,
+        ok: false,
         provider: this.providerName,
-        details: res.ok ? 'Resend API reachable' : `HTTP ${res.status}`,
+        details: `HTTP ${res.status}`,
       }
     } catch (error) {
       return {
