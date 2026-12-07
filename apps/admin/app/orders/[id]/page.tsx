@@ -7,7 +7,7 @@ import { ADMIN_PERMISSIONS, formatPaiseToInr } from '@pressedoils/shared'
 import { ArrowLeft } from 'lucide-react'
 import { AdminShell, type AdminShellContext } from '@/components/admin/admin-shell'
 import { adminApi, hasPerm } from '@/lib/admin-api'
-import { pushAdminAlert, validateFields } from '@/lib/form-validation'
+import { notifyAdminError, pushAdminAlert, validateFields } from '@/lib/form-validation'
 
 interface OrderDetailShape {
   id: string
@@ -111,7 +111,7 @@ function OrderDetailContent({ ctx, orderId }: { ctx: AdminShellContext; orderId:
         await load()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed action: ${action}`)
+      notifyAdminError(err, `Failed action: ${action}`, setError)
     }
   }
 
@@ -482,7 +482,7 @@ function OrderDetailContent({ ctx, orderId }: { ctx: AdminShellContext; orderId:
                   }
                   void runAction('request-cancel', { reason })
                 }}
-                className="border-bronze text-bronze min-h-11 w-full border px-4 text-xs font-semibold uppercase"
+                className="border-bronze text-bronze hover:bg-bronze hover:text-ivory min-h-11 w-full border px-4 text-xs font-semibold uppercase"
               >
                 Staff: Request Cancellation (Alerts Owner)
               </button>

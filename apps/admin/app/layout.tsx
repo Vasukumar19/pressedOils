@@ -37,8 +37,8 @@ export default function RootLayout({
   })
 
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable}`}>
-      <body className="bg-ivory text-ink antialiased">
+    <html lang="en" className={`${serif.variable} ${sans.variable}`} suppressHydrationWarning>
+      <body className="bg-ivory text-ink antialiased" suppressHydrationWarning>
         {showSampleBanner ? (
           <div
             role="status"

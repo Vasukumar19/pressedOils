@@ -65,6 +65,50 @@
     outline: 2px solid var(--color-gold);
     outline-offset: 3px;
   }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  a[href],
+  summary,
+  select:not(:disabled),
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled='true'],
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+  button,
+  [role='button'] {
+    transition:
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      filter 150ms ease,
+      scale 120ms ease;
+  }
+  button:not([class*='bg-']):hover:not(:disabled),
+  [role='button']:not([class*='bg-']):hover:not([aria-disabled='true']) {
+    background-color: var(--color-champagne);
+    border-color: var(--color-forest);
+  }
+  button[class*='bg-']:hover:not(:disabled),
+  [role='button'][class*='bg-']:hover:not([aria-disabled='true']) {
+    filter: brightness(0.93);
+  }
+  button:hover:not(:disabled),
+  [role='button']:hover:not([aria-disabled='true']) {
+    box-shadow: 0 3px 10px -2px color-mix(in oklab, var(--color-forest) 14%, transparent);
+  }
+  button:active:not(:disabled),
+  [role='button']:active:not([aria-disabled='true']) {
+    scale: 0.975;
+    box-shadow: none;
+  }
 }
 
 @layer components {

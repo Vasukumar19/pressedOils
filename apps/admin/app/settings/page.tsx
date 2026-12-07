@@ -1,8 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { X } from 'lucide-react'
 import { AdminShell, type AdminShellContext } from '@/components/admin/admin-shell'
 import { adminApi } from '@/lib/admin-api'
+import { notifyAdminError, pushAdminAlert } from '@/lib/form-validation'
 
 type AdminsList = Awaited<ReturnType<typeof adminApi.listAdmins>>
 type SessionsList = Awaited<ReturnType<typeof adminApi.listSessions>>
@@ -29,7 +31,16 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
   const [sessions, setSessions] = useState<SessionsList>([])
   const [pickups, setPickups] = useState<PickupList>([])
   const [inviteEmail, setInviteEmail] = useState('')
-  const [issuedSetupUrl, setIssuedSetupUrl] = useState<string | null>(null)
+  const [issuedSetup, setIssuedSetup] = useState<{
+    url: string
+    email: string
+    emailSent: boolean
+    emailError: string | null
+  } | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<{ id: string; email: string } | null>(null)
+  const [removingStaff, setRemovingStaff] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
+  const issuedSetupRef = useRef<HTMLDivElement | null>(null)
 
   const [storeName, setStoreName] = useState('')
   const [storeAddr, setStoreAddr] = useState('')
@@ -38,10 +49,12 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<string | null>(null)
 
+  const { runWithStepUp } = ctx
+
   const load = useCallback(async () => {
     setError(null)
     try {
-      const data = await ctx.runWithStepUp(async () => {
+      const data = await runWithStepUp(async () => {
         const [snap, adminRows, sessionRows, pickupRows] = await Promise.all([
           adminApi.getSettingsSnapshot(),
           adminApi.listAdmins(),
@@ -70,13 +83,31 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
       setSessions(data.sessionRows)
       setPickups(data.pickupRows)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load settings')
+      notifyAdminError(err, 'Unable to load settings', setError)
     }
-  }, [ctx])
+  }, [runWithStepUp])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (!removeTarget || removingStaff) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setRemoveTarget(null)
+        setRemoveError(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [removeTarget, removingStaff])
+
+  useEffect(() => {
+    if (issuedSetup) {
+      issuedSetupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }, [issuedSetup])
 
   async function handleSaveSettings(e: FormEvent) {
     e.preventDefault()
@@ -115,42 +146,104 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
         }),
       )
       if (updated) {
-        setStatus('Store, tax, shipping, COD, and DPDP settings updated (audit logged).')
+        const msg = 'Store, tax, shipping, COD, and DPDP settings updated (audit logged).'
+        setStatus(msg)
+        pushAdminAlert({ kind: 'success', title: msg })
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Settings update failed')
+      notifyAdminError(err, 'Settings update failed', setError)
+    }
+  }
+
+  function presentSetupResult(
+    res: {
+      email: string
+      setupToken: string
+      emailSent: boolean
+      emailError: string | null
+    },
+    actionLabel: 'invite' | 'reset',
+  ) {
+    const origin = typeof window !== 'undefined' ? window.location.origin : ''
+    setIssuedSetup({
+      url: `${origin}/setup#${res.setupToken}`,
+      email: res.email,
+      emailSent: res.emailSent,
+      emailError: res.emailError,
+    })
+    if (res.emailSent) {
+      const title =
+        actionLabel === 'invite'
+          ? `Invite email sent to ${res.email}`
+          : `2FA reset email sent to ${res.email}`
+      setStatus(title)
+      pushAdminAlert({ kind: 'success', title })
+    } else {
+      const title =
+        actionLabel === 'invite'
+          ? `Staff account ready for ${res.email} — share setup link manually`
+          : `2FA reset ready for ${res.email} — share setup link manually`
+      pushAdminAlert({
+        kind: 'info',
+        title,
+        message: res.emailError ?? 'Automatic email could not be delivered.',
+      })
     }
   }
 
   async function handleInviteStaff(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    setIssuedSetupUrl(null)
+    setStatus(null)
+    setIssuedSetup(null)
     try {
       const res = await ctx.runWithStepUp(() => adminApi.inviteStaff(inviteEmail.trim()))
       if (res) {
-        const origin = typeof window !== 'undefined' ? window.location.origin : ''
-        setIssuedSetupUrl(`${origin}/setup#${res.setupToken}`)
+        presentSetupResult(res, 'invite')
         setInviteEmail('')
         await load()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to invite staff')
+      notifyAdminError(err, 'Failed to invite staff', setError)
     }
   }
 
   async function handleReset2fa(adminId: string) {
     setError(null)
-    setIssuedSetupUrl(null)
+    setStatus(null)
+    setIssuedSetup(null)
     try {
       const res = await ctx.runWithStepUp(() => adminApi.resetStaff2fa(adminId))
       if (res) {
-        const origin = typeof window !== 'undefined' ? window.location.origin : ''
-        setIssuedSetupUrl(`${origin}/setup#${res.setupToken}`)
+        presentSetupResult(res, 'reset')
         await load()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reset 2FA')
+      notifyAdminError(err, 'Failed to reset 2FA', setError)
+    }
+  }
+
+  async function handleConfirmRemoveStaff() {
+    if (!removeTarget || removingStaff) return
+    setError(null)
+    setRemoveError(null)
+    setStatus(null)
+    setRemovingStaff(true)
+    try {
+      const res = await ctx.runWithStepUp(() => adminApi.removeStaffAdmin(removeTarget.id))
+      if (res) {
+        const msg = `Permanently removed staff access for ${res.email}.`
+        setStatus(msg)
+        pushAdminAlert({ kind: 'success', title: msg })
+        setRemoveTarget(null)
+        setRemoveError(null)
+        await load()
+      }
+    } catch (err) {
+      const msg = notifyAdminError(err, 'Failed to remove staff account', setError)
+      setRemoveError(msg)
+    } finally {
+      setRemovingStaff(false)
     }
   }
 
@@ -158,7 +251,7 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
     e.preventDefault()
     setError(null)
     try {
-      await ctx.runWithStepUp(() =>
+      const res = await ctx.runWithStepUp(() =>
         adminApi.createPickupLocation({
           name: storeName.trim(),
           address: storeAddr.trim(),
@@ -167,12 +260,15 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
           isActive: false,
         }),
       )
-      setStoreName('')
-      setStoreAddr('')
-      setStoreHours('')
-      await load()
+      if (res) {
+        setStoreName('')
+        setStoreAddr('')
+        setStoreHours('')
+        pushAdminAlert({ kind: 'success', title: 'Pickup store added (inactive by default)' })
+        await load()
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add pickup location')
+      notifyAdminError(err, 'Failed to add pickup location', setError)
     }
   }
 
@@ -360,9 +456,22 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
                     .runWithStepUp(() =>
                       adminApi.updatePickupLocation(loc.id, { isActive: !loc.isActive }),
                     )
-                    .then(() => load())
+                    .then((res) => {
+                      if (res) {
+                        pushAdminAlert({
+                          kind: 'success',
+                          title: `${loc.name} ${loc.isActive ? 'deactivated' : 'activated'}`,
+                        })
+                        return load()
+                      }
+                    })
+                    .catch((err) => notifyAdminError(err, 'Pickup store update failed', setError))
                 }
-                className="border-forest text-forest min-h-11 border px-4 text-xs font-semibold uppercase"
+                className={
+                  loc.isActive
+                    ? 'border-bronze/60 text-bronze hover:border-bronze hover:bg-bronze hover:text-ivory min-h-11 border px-4 text-xs font-semibold uppercase'
+                    : 'border-success/55 text-success hover:border-success hover:bg-success hover:text-ivory min-h-11 border px-4 text-xs font-semibold uppercase'
+                }
               >
                 {loc.isActive ? 'Deactivate' : 'Activate'}
               </button>
@@ -408,12 +517,85 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
         <h2 className="font-serif text-2xl font-medium">
           Staff Accounts, 2FA &amp; Active Sessions
         </h2>
-        {issuedSetupUrl ? (
-          <div className="border-gold/50 bg-champagne space-y-1 border p-3">
+        {issuedSetup ? (
+          <div ref={issuedSetupRef} className="border-gold/50 bg-champagne space-y-1.5 border p-3">
             <p className="font-semibold">
-              Single-use setup URL (share privately, expires in 48h — shown once):
+              {issuedSetup.emailSent
+                ? `Setup email sent to ${issuedSetup.email} (expires in 48h). Fallback single-use link:`
+                : `Automatic email was not delivered to ${issuedSetup.email}${issuedSetup.emailError ? ` (${issuedSetup.emailError})` : ''}. Share this single-use setup link privately (expires in 48h):`}
             </p>
-            <code className="block font-mono text-xs break-all select-all">{issuedSetupUrl}</code>
+            <code className="block font-mono text-xs break-all select-all">{issuedSetup.url}</code>
+          </div>
+        ) : null}
+
+        {removeTarget ? (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="remove-staff-heading"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !removingStaff) {
+                setRemoveTarget(null)
+                setRemoveError(null)
+              }
+            }}
+            className="bg-forest/50 fixed inset-0 z-40 flex items-center justify-center p-4"
+          >
+            <div className="border-error/40 bg-ivory w-full max-w-md space-y-3 border p-6 shadow-xl">
+              <div className="flex items-start justify-between gap-3">
+                <h3 id="remove-staff-heading" className="text-error font-serif text-xl font-medium">
+                  Permanently remove staff access?
+                </h3>
+                <button
+                  type="button"
+                  disabled={removingStaff}
+                  onClick={() => {
+                    setRemoveTarget(null)
+                    setRemoveError(null)
+                  }}
+                  aria-label="Close removal confirmation"
+                  className="text-sage hover:text-forest min-h-11 min-w-11 px-2 text-xs disabled:opacity-50"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+              <p className="text-ink text-xs leading-relaxed">
+                This will permanently remove{' '}
+                <span className="font-semibold">{removeTarget.email}</span> and immediately delete
+                their password, 2FA, backup codes, and active sessions. Past audit logs remain
+                preserved. Use Deactivate if you only want a temporary pause.
+              </p>
+              {removeError ? (
+                <div
+                  role="alert"
+                  className="border-error/40 bg-error-bg text-error border p-2.5 text-xs"
+                >
+                  {removeError}
+                </div>
+              ) : null}
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  autoFocus
+                  disabled={removingStaff}
+                  onClick={() => {
+                    setRemoveTarget(null)
+                    setRemoveError(null)
+                  }}
+                  className="border-forest/30 text-forest min-h-11 border px-4 text-[11px] font-semibold uppercase disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={removingStaff}
+                  onClick={() => void handleConfirmRemoveStaff()}
+                  className="bg-error text-ivory min-h-11 px-4 text-[11px] font-semibold uppercase disabled:opacity-50"
+                >
+                  {removingStaff ? 'Removing…' : 'Confirm Permanent Removal'}
+                </button>
+              </div>
+            </div>
           </div>
         ) : null}
 
@@ -458,20 +640,46 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
                         <button
                           type="button"
                           onClick={() => void handleReset2fa(a.id)}
-                          className="border-forest/30 text-forest min-h-11 border px-3 text-[11px] uppercase"
+                          className="border-forest/35 text-forest hover:border-forest hover:bg-forest hover:text-ivory min-h-11 border px-3 text-[11px] font-semibold uppercase"
                         >
                           Reset 2FA
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            setError(null)
                             void ctx
                               .runWithStepUp(() => adminApi.setAdminActive(a.id, !a.isActive))
-                              .then(() => load())
+                              .then((res) => {
+                                if (res) {
+                                  pushAdminAlert({
+                                    kind: 'success',
+                                    title: `${a.email} ${a.isActive ? 'deactivated' : 'activated'}`,
+                                  })
+                                  return load()
+                                }
+                              })
+                              .catch((err) =>
+                                notifyAdminError(err, 'Status update failed', setError),
+                              )
+                          }}
+                          className={
+                            a.isActive
+                              ? 'border-bronze/60 text-bronze hover:border-bronze hover:bg-bronze hover:text-ivory min-h-11 border px-3 text-[11px] font-semibold uppercase'
+                              : 'border-success/55 text-success hover:border-success hover:bg-success hover:text-ivory min-h-11 border px-3 text-[11px] font-semibold uppercase'
                           }
-                          className="border-error/40 text-error min-h-11 border px-3 text-[11px] uppercase"
                         >
                           {a.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRemoveError(null)
+                            setRemoveTarget({ id: a.id, email: a.email })
+                          }}
+                          className="border-error/45 text-error hover:border-error hover:bg-error hover:text-ivory min-h-11 border px-3 text-[11px] font-semibold uppercase"
+                        >
+                          Remove
                         </button>
                       </>
                     ) : null}
@@ -503,9 +711,20 @@ function SettingsContent({ ctx }: { ctx: AdminShellContext }) {
                 <button
                   type="button"
                   onClick={() =>
-                    void ctx.runWithStepUp(() => adminApi.revokeSession(s.id)).then(() => load())
+                    void ctx
+                      .runWithStepUp(() => adminApi.revokeSession(s.id))
+                      .then((res) => {
+                        if (res) {
+                          pushAdminAlert({
+                            kind: 'success',
+                            title: `Session revoked for ${s.adminEmail}`,
+                          })
+                          return load()
+                        }
+                      })
+                      .catch((err) => notifyAdminError(err, 'Failed to revoke session', setError))
                   }
-                  className="border-error/40 text-error min-h-11 border px-3 text-[11px] uppercase"
+                  className="border-error/45 text-error hover:border-error hover:bg-error hover:text-ivory min-h-11 border px-3 text-[11px] font-semibold uppercase"
                 >
                   Revoke
                 </button>

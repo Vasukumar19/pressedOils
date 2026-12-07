@@ -566,14 +566,22 @@ export const adminApi = {
       role: string
       setupToken: string
       expiresAt: string
+      emailSent: boolean
+      emailError: string | null
     }>('admins/invite', { method: 'POST', body: JSON.stringify({ email, role: 'STAFF' }) }),
   resetStaff2fa: (id: string) =>
-    adminFetch<{ reset: true; email: string; setupToken: string; expiresAt: string }>(
-      `admins/${id}/reset-2fa`,
-      { method: 'POST' },
-    ),
+    adminFetch<{
+      reset: true
+      email: string
+      setupToken: string
+      expiresAt: string
+      emailSent: boolean
+      emailError: string | null
+    }>(`admins/${id}/reset-2fa`, { method: 'POST' }),
   setAdminActive: (id: string, isActive: boolean) =>
     adminFetch(`admins/${id}/active`, { method: 'PATCH', body: JSON.stringify({ isActive }) }),
+  removeStaffAdmin: (id: string) =>
+    adminFetch<{ removed: true; id: string; email: string }>(`admins/${id}`, { method: 'DELETE' }),
   listSessions: () =>
     adminFetch<
       Array<{

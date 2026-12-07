@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { formatPaiseToInr } from '@pressedoils/shared'
 import { AdminShell } from '@/components/admin/admin-shell'
 import { adminApi } from '@/lib/admin-api'
+import { notifyAdminError, pushAdminAlert } from '@/lib/form-validation'
 
 type PincodeRow = Awaited<ReturnType<typeof adminApi.listPincodes>>[number]
 
@@ -45,9 +46,10 @@ function PincodesContent() {
       setPincode('')
       setCity('')
       setStateName('')
+      pushAdminAlert({ kind: 'success', title: 'Pincode saved' })
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save pincode')
+      notifyAdminError(err, 'Failed to save pincode', setError)
     }
   }
 
@@ -58,9 +60,13 @@ function PincodesContent() {
         ...row,
         codAllowed: !row.codAllowed,
       })
+      pushAdminAlert({
+        kind: 'success',
+        title: `COD ${row.codAllowed ? 'disabled' : 'enabled'} for ${row.pincode}`,
+      })
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Update failed')
+      notifyAdminError(err, 'Update failed', setError)
     }
   }
 
@@ -163,7 +169,11 @@ function PincodesContent() {
                   <button
                     type="button"
                     onClick={() => void toggleCod(r)}
-                    className="border-forest text-forest min-h-11 border px-4 text-xs font-semibold uppercase"
+                    className={
+                      r.codAllowed
+                        ? 'border-bronze/60 text-bronze hover:border-bronze hover:bg-bronze hover:text-ivory min-h-11 border px-4 text-xs font-semibold uppercase'
+                        : 'border-success/55 text-success hover:border-success hover:bg-success hover:text-ivory min-h-11 border px-4 text-xs font-semibold uppercase'
+                    }
                   >
                     {r.codAllowed ? 'Disable COD' : 'Enable COD'}
                   </button>

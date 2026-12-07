@@ -12,7 +12,7 @@ import {
   hasPerm,
   uploadAssetViaQuarantine,
 } from '@/lib/admin-api'
-import { pushAdminAlert, validateFields } from '@/lib/form-validation'
+import { notifyAdminError, pushAdminAlert, validateFields } from '@/lib/form-validation'
 
 function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; productId: string }) {
   const [product, setProduct] = useState<AdminProductDetail | null>(null)
@@ -101,7 +101,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       setStatus('Product details saved.')
       pushAdminAlert({ kind: 'success', title: 'Product saved' })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Save failed')
+      notifyAdminError(err, 'Save failed', setError)
     } finally {
       setBusy(false)
     }
@@ -127,7 +127,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       setStatus(msg)
       pushAdminAlert({ kind: 'success', title: msg })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Publish failed')
+      notifyAdminError(err, 'Publish failed', setError)
     } finally {
       setBusy(false)
     }
@@ -170,7 +170,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       setStatus('Image verified (EXIF stripped, WebP generated) and attached.')
       pushAdminAlert({ kind: 'success', title: 'Image uploaded & attached' })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Image upload failed')
+      notifyAdminError(err, 'Image upload failed', setError)
     } finally {
       setBusy(false)
     }
@@ -185,7 +185,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       setStatus('Image removed.')
       pushAdminAlert({ kind: 'success', title: 'Image removed' })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to remove image')
+      notifyAdminError(err, 'Unable to remove image', setError)
     }
   }
 
@@ -214,7 +214,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       setStatus('Variant added.')
       pushAdminAlert({ kind: 'success', title: 'Variant added' })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Variant save failed')
+      notifyAdminError(err, 'Variant save failed', setError)
     } finally {
       setBusy(false)
     }
@@ -254,7 +254,7 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       setStatus(msg)
       pushAdminAlert({ kind: 'success', title: msg })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Stock adjustment rejected')
+      notifyAdminError(err, 'Stock adjustment rejected', setError)
     }
   }
 
@@ -287,9 +287,11 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
       setBestBefore('')
       setLabTestedOn('')
       setLabPdfFile(null)
-      setStatus('Draft batch saved. OWNER can approve & set as current.')
+      const msg = 'Draft batch saved. OWNER can approve & set as current.'
+      setStatus(msg)
+      pushAdminAlert({ kind: 'success', title: msg })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Batch creation failed')
+      notifyAdminError(err, 'Batch creation failed', setError)
     } finally {
       setBusy(false)
     }
@@ -301,9 +303,11 @@ function ProductEditorContent({ ctx, productId }: { ctx: AdminShellContext; prod
     try {
       const updated = await adminApi.publishBatch(batchId, true)
       syncFromProduct(updated)
-      setStatus('Batch published and set as current.')
+      const msg = 'Batch published and set as current.'
+      setStatus(msg)
+      pushAdminAlert({ kind: 'success', title: msg })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Batch publish failed')
+      notifyAdminError(err, 'Batch publish failed', setError)
     }
   }
 

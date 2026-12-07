@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ADMIN_PERMISSIONS, REVIEW_HIDE_REASON, type ReviewHideReason } from '@pressedoils/shared'
+import { X } from 'lucide-react'
 import { AdminShell, type AdminShellContext } from '@/components/admin/admin-shell'
 import { adminApi, hasPerm } from '@/lib/admin-api'
-import { pushAdminAlert, validateFields } from '@/lib/form-validation'
+import { notifyAdminError, pushAdminAlert, validateFields } from '@/lib/form-validation'
 
 type ReviewFilter = 'HELD' | 'FLAGGED' | 'HIDDEN' | 'ALL'
 
@@ -78,6 +79,19 @@ function ReviewsWorkspace({ ctx }: { ctx: AdminShellContext }) {
     void load()
   }, [load])
 
+  useEffect(() => {
+    if (!flagTarget && !hideTarget && !replyTarget) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setFlagTarget(null)
+        setHideTarget(null)
+        setReplyTarget(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [flagTarget, hideTarget, replyTarget])
+
   async function handleFlag(e: FormEvent) {
     e.preventDefault()
     if (!flagTarget) return
@@ -98,7 +112,7 @@ function ReviewsWorkspace({ ctx }: { ctx: AdminShellContext }) {
       setFlagReason('')
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to flag review')
+      notifyAdminError(err, 'Failed to flag review', setError)
     }
   }
 
@@ -112,7 +126,7 @@ function ReviewsWorkspace({ ctx }: { ctx: AdminShellContext }) {
         await load()
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve review')
+      notifyAdminError(err, 'Failed to approve review', setError)
     }
   }
 
@@ -142,7 +156,7 @@ function ReviewsWorkspace({ ctx }: { ctx: AdminShellContext }) {
         await load()
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to hide review')
+      notifyAdminError(err, 'Failed to hide review', setError)
     }
   }
 
@@ -168,7 +182,7 @@ function ReviewsWorkspace({ ctx }: { ctx: AdminShellContext }) {
         await load()
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save reply')
+      notifyAdminError(err, 'Failed to save reply', setError)
     }
   }
 
@@ -317,117 +331,183 @@ function ReviewsWorkspace({ ctx }: { ctx: AdminShellContext }) {
       )}
 
       {flagTarget ? (
-        <form
-          onSubmit={(e) => void handleFlag(e)}
-          className="border-forest/25 bg-champagne/30 space-y-3 border p-5"
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="flag-review-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setFlagTarget(null)
+          }}
+          className="bg-forest/50 fixed inset-0 z-40 flex items-center justify-center p-4"
         >
-          <h3 className="text-forest font-medium">Flag review by {flagTarget.authorDisplay}</h3>
-          <input
-            required
-            minLength={5}
-            maxLength={300}
-            value={flagReason}
-            onChange={(e) => setFlagReason(e.target.value)}
-            placeholder="Reason for Owner attention (min 5 chars)"
-            className="border-forest/30 w-full border bg-white px-3 py-2 text-sm"
-          />
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              className="bg-forest text-ivory min-h-9 px-4 text-xs font-semibold uppercase"
-            >
-              Submit Flag
-            </button>
-            <button
-              type="button"
-              onClick={() => setFlagTarget(null)}
-              className="border-forest/30 min-h-9 border px-4 text-xs uppercase"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+          <form
+            onSubmit={(e) => void handleFlag(e)}
+            className="border-forest/25 bg-ivory w-full max-w-md space-y-3 border p-6 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h3 id="flag-review-title" className="text-forest font-serif text-xl font-medium">
+                Flag review by {flagTarget.authorDisplay}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setFlagTarget(null)}
+                aria-label="Close flag dialog"
+                className="text-sage hover:text-forest min-h-10 min-w-10 px-2"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <input
+              required
+              autoFocus
+              minLength={5}
+              maxLength={300}
+              value={flagReason}
+              onChange={(e) => setFlagReason(e.target.value)}
+              placeholder="Reason for Owner attention (min 5 chars)"
+              className="border-forest/30 min-h-11 w-full border bg-white px-3 py-2 text-sm"
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setFlagTarget(null)}
+                className="border-forest/30 min-h-10 border px-4 text-xs uppercase"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="bg-forest text-ivory min-h-10 px-4 text-xs font-semibold uppercase"
+              >
+                Submit Flag
+              </button>
+            </div>
+          </form>
+        </div>
       ) : null}
 
       {hideTarget ? (
-        <form
-          onSubmit={(e) => void handleHide(e)}
-          className="border-error/30 bg-error-bg/40 space-y-3 border p-5"
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="hide-review-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setHideTarget(null)
+          }}
+          className="bg-forest/50 fixed inset-0 z-40 flex items-center justify-center p-4"
         >
-          <h3 className="text-error font-medium">
-            Hide review by {hideTarget.authorDisplay} (OWNER-only, step-up)
-          </h3>
-          <select
-            value={hideReasonCode}
-            onChange={(e) => setHideReasonCode(e.target.value as ReviewHideReason)}
-            className="border-forest/30 w-full border bg-white px-3 py-2 text-sm"
+          <form
+            onSubmit={(e) => void handleHide(e)}
+            className="border-error/40 bg-ivory w-full max-w-md space-y-3 border p-6 shadow-xl"
           >
-            <option value={REVIEW_HIDE_REASON.ABUSE}>ABUSE</option>
-            <option value={REVIEW_HIDE_REASON.SPAM}>SPAM</option>
-            <option value={REVIEW_HIDE_REASON.PERSONAL_DATA}>PERSONAL_DATA</option>
-            <option value={REVIEW_HIDE_REASON.OFF_TOPIC}>OFF_TOPIC</option>
-          </select>
-          <input
-            required
-            minLength={5}
-            maxLength={300}
-            value={hideNote}
-            onChange={(e) => setHideNote(e.target.value)}
-            placeholder="Audit note explaining why this review violates policy (min 5 chars)"
-            className="border-forest/30 w-full border bg-white px-3 py-2 text-sm"
-          />
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              className="bg-error min-h-9 px-4 text-xs font-semibold text-white uppercase"
+            <div className="flex items-start justify-between gap-3">
+              <h3 id="hide-review-title" className="text-error font-serif text-xl font-medium">
+                Hide review by {hideTarget.authorDisplay}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setHideTarget(null)}
+                aria-label="Close hide dialog"
+                className="text-sage hover:text-forest min-h-10 min-w-10 px-2"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <p className="text-sage text-xs">OWNER-only action (requires 2FA step-up).</p>
+            <select
+              value={hideReasonCode}
+              onChange={(e) => setHideReasonCode(e.target.value as ReviewHideReason)}
+              className="border-forest/30 min-h-11 w-full border bg-white px-3 py-2 text-sm"
             >
-              Confirm Hide
-            </button>
-            <button
-              type="button"
-              onClick={() => setHideTarget(null)}
-              className="border-forest/30 min-h-9 border bg-white px-4 text-xs uppercase"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+              <option value={REVIEW_HIDE_REASON.ABUSE}>ABUSE</option>
+              <option value={REVIEW_HIDE_REASON.SPAM}>SPAM</option>
+              <option value={REVIEW_HIDE_REASON.PERSONAL_DATA}>PERSONAL_DATA</option>
+              <option value={REVIEW_HIDE_REASON.OFF_TOPIC}>OFF_TOPIC</option>
+            </select>
+            <input
+              required
+              autoFocus
+              minLength={5}
+              maxLength={300}
+              value={hideNote}
+              onChange={(e) => setHideNote(e.target.value)}
+              placeholder="Audit note explaining why this review violates policy (min 5 chars)"
+              className="border-forest/30 min-h-11 w-full border bg-white px-3 py-2 text-sm"
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setHideTarget(null)}
+                className="border-forest/30 min-h-10 border bg-white px-4 text-xs uppercase"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="bg-error min-h-10 px-4 text-xs font-semibold text-white uppercase"
+              >
+                Confirm Hide
+              </button>
+            </div>
+          </form>
+        </div>
       ) : null}
 
       {replyTarget ? (
-        <form
-          onSubmit={(e) => void handleReply(e)}
-          className="border-forest/25 bg-champagne/30 space-y-3 border p-5"
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reply-review-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReplyTarget(null)
+          }}
+          className="bg-forest/50 fixed inset-0 z-40 flex items-center justify-center p-4"
         >
-          <h3 className="text-forest font-medium">
-            Official Owner reply to {replyTarget.authorDisplay}
-          </h3>
-          <textarea
-            required
-            minLength={2}
-            maxLength={1000}
-            rows={3}
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-            placeholder="Write an official response (no phone numbers, emails, or external links)"
-            className="border-forest/30 w-full border bg-white p-3 text-sm"
-          />
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              className="bg-forest text-ivory min-h-9 px-4 text-xs font-semibold uppercase"
-            >
-              Save Reply
-            </button>
-            <button
-              type="button"
-              onClick={() => setReplyTarget(null)}
-              className="border-forest/30 min-h-9 border bg-white px-4 text-xs uppercase"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+          <form
+            onSubmit={(e) => void handleReply(e)}
+            className="border-forest/25 bg-ivory w-full max-w-md space-y-3 border p-6 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h3 id="reply-review-title" className="text-forest font-serif text-xl font-medium">
+                Official Owner reply to {replyTarget.authorDisplay}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReplyTarget(null)}
+                aria-label="Close reply dialog"
+                className="text-sage hover:text-forest min-h-10 min-w-10 px-2"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <textarea
+              required
+              autoFocus
+              minLength={2}
+              maxLength={1000}
+              rows={4}
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+              placeholder="Write an official response (no phone numbers, emails, or external links)"
+              className="border-forest/30 w-full border bg-white p-3 text-sm"
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setReplyTarget(null)}
+                className="border-forest/30 min-h-10 border bg-white px-4 text-xs uppercase"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="bg-forest text-ivory min-h-10 px-4 text-xs font-semibold uppercase"
+              >
+                Save Reply
+              </button>
+            </div>
+          </form>
+        </div>
       ) : null}
     </div>
   )

@@ -218,3 +218,18 @@ export function resolveControlLabel(
 
   return 'Required field'
 }
+
+/**
+ * Surfaces caught API/action errors both inline (when a top banner setter is provided)
+ * and as a floating viewport alert so scrolled users never miss a failure.
+ */
+export function notifyAdminError(
+  err: unknown,
+  fallback: string,
+  setError?: (msg: string) => void,
+): string {
+  const msg = err instanceof Error ? err.message : fallback
+  setError?.(msg)
+  pushAdminAlert({ kind: 'error', title: msg })
+  return msg
+}

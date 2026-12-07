@@ -3,8 +3,11 @@ import {
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common'
 import { AdminRole as PrismaAdminRole } from '@prisma/client'
@@ -19,9 +22,13 @@ import {
   validateStrongAdminPassword,
 } from '@pressedoils/shared'
 import type { Response } from 'express'
+import { env } from '../env'
+import { EMAIL_TRANSPORT, type EmailTransport } from '../notifications/notification.types'
+import { buildAdminSetupEmailTemplate } from '../notifications/templates/notification-templates'
 import { PrismaService } from '../prisma/prisma.service'
 import { OpsAlertService } from '../queue/ops-alert.service'
 import { ResilientThrottlerStorage } from '../redis/resilient-throttler.storage'
+import { SettingsService } from '../settings/settings.service'
 import {
   buildOtpAuthUri,
   decryptTotpSecret,
@@ -43,12 +50,65 @@ const SETUP_NOT_FOUND_MESSAGE = 'Not found'
 
 @Injectable()
 export class AdminAuthService {
+  private readonly logger = new Logger(AdminAuthService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessionService: AdminSessionService,
     private readonly opsAlertService: OpsAlertService,
     private readonly throttlerStorage: ResilientThrottlerStorage,
+    @Optional() @Inject(EMAIL_TRANSPORT) private readonly emailTransport?: EmailTransport,
+    @Optional() private readonly settingsService?: SettingsService,
   ) {}
+
+  private async sendStaffSetupEmail(input: {
+    email: string
+    setupToken: string
+    kind: 'INVITE' | 'RESET_2FA'
+  }): Promise<{ emailSent: boolean; emailError: string | null }> {
+    if (!this.emailTransport) {
+      return { emailSent: false, emailError: 'Email transport is not configured' }
+    }
+    try {
+      const origin = (env.ADMIN_ORIGIN || 'http://localhost:3001').replace(/\/+$/, '')
+      const setupUrl = `${origin}/setup#${input.setupToken}`
+      const store = await this.settingsService?.getPublicSettings().catch(() => null)
+      const template = buildAdminSetupEmailTemplate({
+        kind: input.kind,
+        brandName: store?.brandName || '[YOUR BRAND]',
+        staffEmail: input.email,
+        setupUrl,
+        expiresHours: ADMIN_SESSION_CONSTANTS.STAFF_INVITE_TTL_HOURS,
+        supportEmail: store?.supportEmail || 'support@example.com',
+        supportPhone: store?.supportPhone || 'N/A',
+      })
+      const result = await this.emailTransport.send({
+        to: input.email,
+        subject: template.emailSubject,
+        html: template.emailHtml,
+        text: template.emailText,
+        tags: [{ name: 'category', value: 'admin-setup' }],
+      })
+      if (!result.ok) {
+        this.logger.warn({
+          event: 'ADMIN_SETUP_EMAIL_FAILED',
+          kind: input.kind,
+          provider: result.provider,
+        })
+        return {
+          emailSent: false,
+          emailError: result.error ?? 'Failed to deliver setup email',
+        }
+      }
+      return { emailSent: true, emailError: null }
+    } catch (error) {
+      this.logger.warn({ event: 'ADMIN_SETUP_EMAIL_ERROR', kind: input.kind })
+      return {
+        emailSent: false,
+        emailError: error instanceof Error ? error.message : 'Failed to deliver setup email',
+      }
+    }
+  }
 
   private hashInviteToken(rawToken: string): string {
     return hmacDigestHex(getAdminInviteSecret(), 'admin-invite', rawToken)
@@ -546,12 +606,20 @@ export class AdminAuthService {
       },
     })
 
+    const emailOutcome = await this.sendStaffSetupEmail({
+      email: staff.email,
+      setupToken: invite.rawToken,
+      kind: 'INVITE',
+    })
+
     return {
       adminId: staff.id,
       email: staff.email,
       role: staff.role,
       setupToken: invite.rawToken,
       expiresAt: invite.expiresAt.toISOString(),
+      emailSent: emailOutcome.emailSent,
+      emailError: emailOutcome.emailError,
     }
   }
 
@@ -620,11 +688,61 @@ export class AdminAuthService {
       createdByAdminId: input.ownerAdminId,
     })
 
+    const emailOutcome = await this.sendStaffSetupEmail({
+      email: target.email,
+      setupToken: invite.rawToken,
+      kind: 'RESET_2FA',
+    })
+
     return {
       reset: true,
       email: target.email,
       setupToken: invite.rawToken,
       expiresAt: invite.expiresAt.toISOString(),
+      emailSent: emailOutcome.emailSent,
+      emailError: emailOutcome.emailError,
+    }
+  }
+
+  /**
+   * OWNER-only: Permanently deletes a STAFF admin account, cascading sessions,
+   * backup codes, and invites while recording an AuditLog snapshot first.
+   */
+  async removeStaffAdmin(input: { ownerAdminId: string; targetAdminId: string }) {
+    if (input.ownerAdminId === input.targetAdminId) {
+      throw new BadRequestException('Cannot remove your own owner account')
+    }
+    const target = await this.prisma.admin.findUnique({ where: { id: input.targetAdminId } })
+    if (!target) {
+      throw new NotFoundException('Admin not found')
+    }
+    if (target.role === PrismaAdminRole.OWNER) {
+      throw new ForbiddenException('Owner accounts cannot be removed via this endpoint')
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.auditLog.create({
+        data: {
+          admin_id: input.ownerAdminId,
+          action: 'REMOVE_STAFF_ADMIN',
+          entity: 'Admin',
+          entity_id: target.id,
+          before: {
+            email: target.email,
+            role: target.role,
+            isActive: target.is_active,
+            totpEnabled: Boolean(target.totp_enabled_at),
+          },
+          after: { removed: true },
+        },
+      })
+      await tx.admin.delete({ where: { id: target.id } })
+    })
+
+    return {
+      removed: true as const,
+      id: target.id,
+      email: target.email,
     }
   }
 

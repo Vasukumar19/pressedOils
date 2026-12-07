@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { formatPaiseToInr } from '@pressedoils/shared'
 import { AdminShell } from '@/components/admin/admin-shell'
 import { adminApi } from '@/lib/admin-api'
+import { notifyAdminError, pushAdminAlert } from '@/lib/form-validation'
 
 type CouponRow = Awaited<ReturnType<typeof adminApi.listCoupons>>[number]
 
@@ -43,9 +44,10 @@ function CouponsContent() {
         isActive: true,
       })
       setCode('')
+      pushAdminAlert({ kind: 'success', title: 'Coupon created' })
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create coupon')
+      notifyAdminError(err, 'Failed to create coupon', setError)
     }
   }
 
@@ -53,9 +55,13 @@ function CouponsContent() {
     setError(null)
     try {
       await adminApi.updateCoupon(c.id, { isActive: !c.isActive })
+      pushAdminAlert({
+        kind: 'success',
+        title: `${c.code} ${c.isActive ? 'disabled' : 'enabled'}`,
+      })
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update coupon')
+      notifyAdminError(err, 'Failed to update coupon', setError)
     }
   }
 
@@ -149,7 +155,11 @@ function CouponsContent() {
                   <button
                     type="button"
                     onClick={() => void handleToggle(c)}
-                    className="border-forest text-forest min-h-11 border px-4 text-xs font-semibold uppercase"
+                    className={
+                      c.isActive
+                        ? 'border-bronze/60 text-bronze hover:border-bronze hover:bg-bronze hover:text-ivory min-h-11 border px-4 text-xs font-semibold uppercase'
+                        : 'border-success/55 text-success hover:border-success hover:bg-success hover:text-ivory min-h-11 border px-4 text-xs font-semibold uppercase'
+                    }
                   >
                     {c.isActive ? 'Disable' : 'Enable'}
                   </button>

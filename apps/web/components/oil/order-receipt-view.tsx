@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   formatPaiseToInr,
@@ -43,6 +43,13 @@ export function OrderReceiptView({
   const [pickupPhoneInput, setPickupPhoneInput] = useState(verifiedPhone ?? '')
   const [pickupFeedback, setPickupFeedback] = useState<string | null>(null)
   const [pickupError, setPickupError] = useState<string | null>(null)
+  const cancelFormRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (showCancelForm) {
+      cancelFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }, [showCancelForm])
 
   function handleReorder() {
     const added: string[] = []
@@ -380,77 +387,85 @@ export function OrderReceiptView({
         </p>
       ) : null}
 
-      {showCancelForm && mode === 'account' ? (
-        <form
-          onSubmit={(e) => void handleSubmitCancelRequest(e)}
-          className="border-forest/20 bg-champagne/40 space-y-3 border p-4 print:hidden"
-        >
-          <label htmlFor="cancel-reason-input" className="text-forest block text-xs font-semibold">
-            Reason for requesting cancellation
-          </label>
-          <textarea
-            id="cancel-reason-input"
-            required
-            minLength={5}
-            maxLength={300}
-            rows={2}
-            value={cancelReason}
-            onChange={(e) => setCancelReason(e.target.value)}
-            placeholder="Share a brief reason so our team can review and process your refund"
-            className="border-forest/30 bg-ivory text-forest w-full border p-3 text-sm"
-          />
-          {cancelError ? <p className="text-error text-xs">{cancelError}</p> : null}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={cancelBusy || cancelReason.trim().length < 5}
-              className="bg-error text-ivory min-h-11 px-5 text-xs font-semibold tracking-[0.16em] uppercase disabled:opacity-45"
+      <div ref={cancelFormRef}>
+        {showCancelForm && mode === 'account' ? (
+          <form
+            onSubmit={(e) => void handleSubmitCancelRequest(e)}
+            className="border-forest/20 bg-champagne/40 space-y-3 border p-4 print:hidden"
+          >
+            <label
+              htmlFor="cancel-reason-input"
+              className="text-forest block text-xs font-semibold"
             >
-              {cancelBusy ? 'Submitting…' : 'Submit cancellation request'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCancelForm(false)}
-              className="border-forest/30 text-sage min-h-11 border px-4 text-xs font-semibold tracking-[0.14em] uppercase"
-            >
-              Keep order
-            </button>
-          </div>
-        </form>
-      ) : null}
-
-      {showCancelForm && mode === 'track-guest' ? (
-        <div className="border-forest/20 bg-champagne/40 space-y-3 border p-4 print:hidden">
-          <label htmlFor="guest-cancel-reason" className="text-forest block text-xs font-semibold">
-            1. Reason for cancellation request
-          </label>
-          <textarea
-            id="guest-cancel-reason"
-            required
-            minLength={5}
-            maxLength={300}
-            rows={2}
-            value={cancelReason}
-            onChange={(e) => setCancelReason(e.target.value)}
-            placeholder="Share a brief reason before confirming via OTP"
-            className="border-forest/30 bg-ivory text-forest w-full border p-3 text-sm"
-          />
-          {cancelReason.trim().length >= 5 ? (
-            <MobileOtpPanel
-              purpose="ORDER_TRACKING"
-              phone={verifiedPhone ?? ''}
-              lockedPhone={Boolean(verifiedPhone)}
-              title="2. Verify mobile OTP to submit cancellation request"
-              onVerified={(res) => {
-                if (res.verificationToken) {
-                  void submitCancellation(res.verificationToken, res.phone)
-                }
-              }}
+              Reason for requesting cancellation
+            </label>
+            <textarea
+              id="cancel-reason-input"
+              required
+              minLength={5}
+              maxLength={300}
+              rows={2}
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="Share a brief reason so our team can review and process your refund"
+              className="border-forest/30 bg-ivory text-forest w-full border p-3 text-sm"
             />
-          ) : null}
-          {cancelError ? <p className="text-error text-xs">{cancelError}</p> : null}
-        </div>
-      ) : null}
+            {cancelError ? <p className="text-error text-xs">{cancelError}</p> : null}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={cancelBusy || cancelReason.trim().length < 5}
+                className="bg-error text-ivory min-h-11 px-5 text-xs font-semibold tracking-[0.16em] uppercase disabled:opacity-45"
+              >
+                {cancelBusy ? 'Submitting…' : 'Submit cancellation request'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCancelForm(false)}
+                className="border-forest/30 text-sage min-h-11 border px-4 text-xs font-semibold tracking-[0.14em] uppercase"
+              >
+                Keep order
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {showCancelForm && mode === 'track-guest' ? (
+          <div className="border-forest/20 bg-champagne/40 space-y-3 border p-4 print:hidden">
+            <label
+              htmlFor="guest-cancel-reason"
+              className="text-forest block text-xs font-semibold"
+            >
+              1. Reason for cancellation request
+            </label>
+            <textarea
+              id="guest-cancel-reason"
+              required
+              minLength={5}
+              maxLength={300}
+              rows={2}
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="Share a brief reason before confirming via OTP"
+              className="border-forest/30 bg-ivory text-forest w-full border p-3 text-sm"
+            />
+            {cancelReason.trim().length >= 5 ? (
+              <MobileOtpPanel
+                purpose="ORDER_TRACKING"
+                phone={verifiedPhone ?? ''}
+                lockedPhone={Boolean(verifiedPhone)}
+                title="2. Verify mobile OTP to submit cancellation request"
+                onVerified={(res) => {
+                  if (res.verificationToken) {
+                    void submitCancellation(res.verificationToken, res.phone)
+                  }
+                }}
+              />
+            ) : null}
+            {cancelError ? <p className="text-error text-xs">{cancelError}</p> : null}
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

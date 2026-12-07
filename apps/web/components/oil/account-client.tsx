@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { type AccountOverviewResponseDto, formatPaiseToInr } from '@pressedoils/shared'
@@ -16,6 +16,26 @@ import {
 } from '@/lib/api'
 import { useCart } from '@/lib/cart'
 import { MobileOtpPanel } from './mobile-otp-panel'
+
+function SectionFeedback({
+  feedback,
+}: {
+  feedback: { kind: 'success' | 'error'; text: string } | null
+}) {
+  if (!feedback) return null
+  return (
+    <p
+      role={feedback.kind === 'error' ? 'alert' : 'status'}
+      className={
+        feedback.kind === 'error'
+          ? 'border-error/40 bg-error-bg text-error border p-3 text-xs'
+          : 'border-gold/40 bg-champagne/60 text-forest border p-3 text-xs'
+      }
+    >
+      {feedback.text}
+    </p>
+  )
+}
 
 export function AccountClient() {
   const router = useRouter()
@@ -45,6 +65,19 @@ export function AccountClient() {
   const [dpdpMode, setDpdpMode] = useState<'none' | 'export' | 'delete'>('none')
   const [dpdpReviewAction, setDpdpReviewAction] = useState<'DELETE' | 'ANONYMISE'>('DELETE')
   const [dpdpBusy, setDpdpBusy] = useState(false)
+  const [profileFeedback, setProfileFeedback] = useState<{
+    kind: 'success' | 'error'
+    text: string
+  } | null>(null)
+  const [addressFeedback, setAddressFeedback] = useState<{
+    kind: 'success' | 'error'
+    text: string
+  } | null>(null)
+  const [dpdpFeedback, setDpdpFeedback] = useState<{
+    kind: 'success' | 'error'
+    text: string
+  } | null>(null)
+  const dpdpPanelRef = useRef<HTMLDivElement | null>(null)
 
   const loadOverview = useCallback(async () => {
     setLoading(true)
@@ -69,21 +102,32 @@ export function AccountClient() {
     void loadOverview()
   }, [loadOverview])
 
+  useEffect(() => {
+    if (dpdpMode !== 'none') {
+      dpdpPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }, [dpdpMode])
+
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault()
     if (savingProfile) return
     setSavingProfile(true)
     setErrorMessage(null)
     setStatusMessage(null)
+    setProfileFeedback(null)
     try {
       await updateAccountProfile({
         name: profileName.trim(),
         email: profileEmail.trim() ? profileEmail.trim() : null,
       })
-      setStatusMessage('Profile details updated.')
+      const msg = 'Profile details updated.'
+      setStatusMessage(msg)
+      setProfileFeedback({ kind: 'success', text: msg })
       await loadOverview()
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to update profile.')
+      const msg = err instanceof Error ? err.message : 'Failed to update profile.'
+      setErrorMessage(msg)
+      setProfileFeedback({ kind: 'error', text: msg })
     } finally {
       setSavingProfile(false)
     }
@@ -95,6 +139,7 @@ export function AccountClient() {
     setSavingAddr(true)
     setErrorMessage(null)
     setStatusMessage(null)
+    setAddressFeedback(null)
     try {
       await createSavedAddress({
         name: addrName.trim(),
@@ -111,10 +156,14 @@ export function AccountClient() {
       setAddrCity('')
       setAddrState('')
       setAddrPincode('')
-      setStatusMessage('Delivery address saved.')
+      const msg = 'Delivery address saved.'
+      setStatusMessage(msg)
+      setAddressFeedback({ kind: 'success', text: msg })
       await loadOverview()
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Unable to save address.')
+      const msg = err instanceof Error ? err.message : 'Unable to save address.'
+      setErrorMessage(msg)
+      setAddressFeedback({ kind: 'error', text: msg })
     } finally {
       setSavingAddr(false)
     }
@@ -122,12 +171,17 @@ export function AccountClient() {
 
   async function handleDeleteAddress(id: string) {
     setErrorMessage(null)
+    setAddressFeedback(null)
     try {
       await deleteSavedAddress(id)
-      setStatusMessage('Saved address removed.')
+      const msg = 'Saved address removed.'
+      setStatusMessage(msg)
+      setAddressFeedback({ kind: 'success', text: msg })
       await loadOverview()
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Unable to remove address.')
+      const msg = err instanceof Error ? err.message : 'Unable to remove address.'
+      setErrorMessage(msg)
+      setAddressFeedback({ kind: 'error', text: msg })
     }
   }
 
@@ -147,6 +201,7 @@ export function AccountClient() {
     setDpdpBusy(true)
     setErrorMessage(null)
     setStatusMessage(null)
+    setDpdpFeedback(null)
     try {
       if (dpdpMode === 'export') {
         const { data, nextSessionToken } = await exportDpdpCustomerData(verificationToken)
@@ -160,7 +215,9 @@ export function AccountClient() {
         a.click()
         a.remove()
         URL.revokeObjectURL(url)
-        setStatusMessage('Your DPDP personal data export has been downloaded.')
+        const msg = 'Your DPDP personal data export has been downloaded.'
+        setStatusMessage(msg)
+        setDpdpFeedback({ kind: 'success', text: msg })
         setDpdpMode('none')
       } else if (dpdpMode === 'delete') {
         const { data, nextSessionToken } = await deleteDpdpCustomerAccount(verificationToken, {
@@ -172,7 +229,9 @@ export function AccountClient() {
         setStatusMessage(data.message)
       }
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'DPDP request could not complete.')
+      const msg = err instanceof Error ? err.message : 'DPDP request could not complete.'
+      setErrorMessage(msg)
+      setDpdpFeedback({ kind: 'error', text: msg })
     } finally {
       setDpdpBusy(false)
     }
@@ -378,6 +437,7 @@ export function AccountClient() {
                 </p>
               ) : null}
             </div>
+            <SectionFeedback feedback={profileFeedback} />
             <button
               type="submit"
               disabled={savingProfile}
@@ -490,6 +550,7 @@ export function AccountClient() {
                 className="border-forest/30 bg-ivory text-forest min-h-11 border px-3 font-mono text-sm"
               />
             </div>
+            <SectionFeedback feedback={addressFeedback} />
             <button
               type="submit"
               disabled={savingAddr}
@@ -512,6 +573,7 @@ export function AccountClient() {
           your protection. Deletion anonymizes your profile, removes saved addresses, revokes all
           sessions, and keeps statutory order amounts restricted until scheduled retention purge.
         </p>
+        <SectionFeedback feedback={dpdpFeedback} />
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
@@ -531,50 +593,52 @@ export function AccountClient() {
           </button>
         </div>
 
-        {dpdpMode === 'delete' ? (
-          <div className="border-forest/15 bg-ivory/70 space-y-2 border p-4 text-xs">
-            <p className="text-forest font-semibold">
-              What should happen to your published reviews?
-            </p>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="radio"
-                name="dpdp-review-action"
-                checked={dpdpReviewAction === 'DELETE'}
-                onChange={() => setDpdpReviewAction('DELETE')}
-              />
-              <span>Delete my reviews permanently</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="radio"
-                name="dpdp-review-action"
-                checked={dpdpReviewAction === 'ANONYMISE'}
-                onChange={() => setDpdpReviewAction('ANONYMISE')}
-              />
-              <span>Keep my reviews anonymised as &ldquo;Verified Customer&rdquo;</span>
-            </label>
-          </div>
-        ) : null}
+        <div ref={dpdpPanelRef} className="space-y-4">
+          {dpdpMode === 'delete' ? (
+            <div className="border-forest/15 bg-ivory/70 space-y-2 border p-4 text-xs">
+              <p className="text-forest font-semibold">
+                What should happen to your published reviews?
+              </p>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="dpdp-review-action"
+                  checked={dpdpReviewAction === 'DELETE'}
+                  onChange={() => setDpdpReviewAction('DELETE')}
+                />
+                <span>Delete my reviews permanently</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="dpdp-review-action"
+                  checked={dpdpReviewAction === 'ANONYMISE'}
+                  onChange={() => setDpdpReviewAction('ANONYMISE')}
+                />
+                <span>Keep my reviews anonymised as &ldquo;Verified Customer&rdquo;</span>
+              </label>
+            </div>
+          ) : null}
 
-        {dpdpMode !== 'none' ? (
-          <MobileOtpPanel
-            purpose={dpdpMode === 'export' ? 'DPDP_EXPORT' : 'DPDP_DELETE'}
-            phone={overview.customer.phone}
-            lockedPhone
-            title={
-              dpdpMode === 'export'
-                ? 'Confirm SMS OTP to download personal data export'
-                : 'Confirm SMS OTP to permanently delete account'
-            }
-            description={
-              dpdpMode === 'delete'
-                ? 'Blocked if any order is still open or a refund is pending. You will receive SMS & email confirmation once complete.'
-                : 'Downloads a direct JSON copy of your profile, saved addresses, and orders.'
-            }
-            onVerified={(res) => void handleDpdpVerified(res.verificationToken)}
-          />
-        ) : null}
+          {dpdpMode !== 'none' ? (
+            <MobileOtpPanel
+              purpose={dpdpMode === 'export' ? 'DPDP_EXPORT' : 'DPDP_DELETE'}
+              phone={overview.customer.phone}
+              lockedPhone
+              title={
+                dpdpMode === 'export'
+                  ? 'Confirm SMS OTP to download personal data export'
+                  : 'Confirm SMS OTP to permanently delete account'
+              }
+              description={
+                dpdpMode === 'delete'
+                  ? 'Blocked if any order is still open or a refund is pending. You will receive SMS & email confirmation once complete.'
+                  : 'Downloads a direct JSON copy of your profile, saved addresses, and orders.'
+              }
+              onVerified={(res) => void handleDpdpVerified(res.verificationToken)}
+            />
+          ) : null}
+        </div>
       </section>
     </div>
   )

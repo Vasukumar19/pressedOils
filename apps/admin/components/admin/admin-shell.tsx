@@ -1,6 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ADMIN_PERMISSIONS, type AdminProfileDto } from '@pressedoils/shared'
@@ -51,7 +59,8 @@ export function AdminShell({
   const [stepUpCode, setStepUpCode] = useState('')
   const [stepUpError, setStepUpError] = useState<string | null>(null)
   const [stepUpBusy, setStepUpBusy] = useState(false)
-  const [pendingResolver, setPendingResolver] = useState<((ok: boolean) => void) | null>(null)
+  const stepUpOpenRef = useRef(false)
+  const stepUpWaitersRef = useRef<Array<(ok: boolean) => void>>([])
 
   const loadProfile = useCallback(async () => {
     await refreshProfile()
@@ -62,12 +71,25 @@ export function AdminShell({
   }, [ensureProfile])
 
   const promptStepUp = useCallback((): Promise<boolean> => {
-    setStepUpCode('')
-    setStepUpError(null)
-    setStepUpOpen(true)
     return new Promise((resolve) => {
-      setPendingResolver(() => resolve)
+      const alreadyOpen = stepUpOpenRef.current
+      stepUpWaitersRef.current.push(resolve)
+      if (!alreadyOpen) {
+        stepUpOpenRef.current = true
+        setStepUpCode('')
+        setStepUpError(null)
+        setStepUpOpen(true)
+      }
     })
+  }, [])
+
+  const settleStepUp = useCallback((ok: boolean) => {
+    stepUpOpenRef.current = false
+    setStepUpOpen(false)
+    const waiters = stepUpWaitersRef.current.splice(0)
+    for (const resolve of waiters) {
+      resolve(ok)
+    }
   }, [])
 
   const runWithStepUp = useCallback(
@@ -94,9 +116,7 @@ export function AdminShell({
     try {
       await adminApi.stepUp(stepUpCode.trim())
       await loadProfile()
-      setStepUpOpen(false)
-      pendingResolver?.(true)
-      setPendingResolver(null)
+      settleStepUp(true)
     } catch (err) {
       setStepUpError(err instanceof Error ? err.message : 'Invalid authenticator code')
     } finally {
@@ -105,10 +125,20 @@ export function AdminShell({
   }
 
   function cancelStepUp() {
-    setStepUpOpen(false)
-    pendingResolver?.(false)
-    setPendingResolver(null)
+    settleStepUp(false)
   }
+
+  const ctx = useMemo<AdminShellContext | null>(
+    () =>
+      profile
+        ? {
+            profile,
+            refreshProfile: loadProfile,
+            runWithStepUp,
+          }
+        : null,
+    [profile, loadProfile, runWithStepUp],
+  )
 
   async function handleLogout() {
     await adminApi.logout().catch(() => undefined)
@@ -124,7 +154,7 @@ export function AdminShell({
     )
   }
 
-  if (!profile) {
+  if (!profile || !ctx) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
         <p className="text-error text-sm">Unable to verify your admin session.</p>
@@ -139,11 +169,6 @@ export function AdminShell({
   }
 
   const visibleNav = NAV_ITEMS.filter((item) => !item.perm || hasPerm(profile, item.perm))
-  const ctx: AdminShellContext = {
-    profile,
-    refreshProfile: loadProfile,
-    runWithStepUp,
-  }
 
   return (
     <div className="bg-ivory text-ink min-h-screen">

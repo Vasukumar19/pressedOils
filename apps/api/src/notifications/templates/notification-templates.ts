@@ -490,3 +490,46 @@ export function buildOwnerAlertTemplate(input: {
     }),
   }
 }
+
+export function buildAdminSetupEmailTemplate(input: {
+  kind: 'INVITE' | 'RESET_2FA'
+  brandName: string
+  staffEmail: string
+  setupUrl: string
+  expiresHours: number
+  supportEmail: string
+  supportPhone: string
+}) {
+  const isReset = input.kind === 'RESET_2FA'
+  const heading = isReset ? 'Admin 2FA & Password Reset' : 'You are invited to Admin Ops'
+  const intro = isReset
+    ? `An Owner reset your password and 2FA for ${input.staffEmail}. Use the single-use setup link below to set a new password and enroll a new authenticator app.`
+    : `You have been invited as a Staff member for ${input.brandName}. Open the single-use setup link below to set your password and configure 2FA.`
+  const ctaLabel = isReset ? 'Reset Password & 2FA' : 'Complete Staff Setup'
+
+  return {
+    emailSubject: isReset
+      ? `${input.brandName} — Admin 2FA & Password Reset`
+      : `${input.brandName} — Staff Admin Invite`,
+    emailText: `${heading}\n\n${intro}\n\nSetup link (valid for ${input.expiresHours} hours, single-use):\n${input.setupUrl}\n\nIf you did not expect this email, please ignore it and notify the store owner.`,
+    emailHtml: renderBrandedEmailShell({
+      brandName: input.brandName,
+      supportEmail: input.supportEmail,
+      supportPhone: input.supportPhone,
+      heading,
+      preheader: `${ctaLabel} — valid for ${input.expiresHours} hours`,
+      bodyHtml: `
+        <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">${escapeHtml(intro)}</p>
+        <p style="margin:0 0 18px;">
+          <a href="${escapeHtml(input.setupUrl)}" style="display:inline-block;background-color:${BRAND_COLORS.forest};color:${BRAND_COLORS.ivory};padding:12px 22px;text-decoration:none;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;font-weight:600;">${escapeHtml(ctaLabel)}</a>
+        </p>
+        <p style="margin:0 0 10px;font-size:12px;color:${BRAND_COLORS.sage};line-height:1.6;">
+          This link is single-use and expires in <strong>${input.expiresHours} hours</strong>. Do not share it with anyone else.
+        </p>
+        <p style="margin:0;font-size:12px;color:${BRAND_COLORS.sage};word-break:break-all;">
+          If the button does not open, copy this link into your browser:<br />
+          <span style="font-family:monospace;color:${BRAND_COLORS.ink};">${escapeHtml(input.setupUrl)}</span>
+        </p>`,
+    }),
+  }
+}

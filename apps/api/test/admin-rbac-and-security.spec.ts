@@ -194,6 +194,7 @@ describe('Phase 9 Admin Security, Crypto, Uploads, CIDR & Endpoint RBAC Complete
       'exportCustomers',
       'inviteStaff',
       'resetStaff2fa',
+      'removeStaffAdmin',
       'revokeSession',
     ]
 

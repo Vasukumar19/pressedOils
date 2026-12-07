@@ -225,6 +225,23 @@ export class AdminAuthController {
     })
   }
 
+  @Delete('admins/:id')
+  @HttpCode(200)
+  @SkipThrottle()
+  @RequireAdminPermissions(ADMIN_PERMISSIONS.ADMINS_MANAGE)
+  @ApiOperation({
+    summary: 'OWNER-only (step-up): Permanently remove a STAFF admin account and revoke all access',
+  })
+  async removeStaffAdmin(
+    @Req() req: AdminAuthedRequest,
+    @Param('id', new ParseUUIDPipe()) targetAdminId: string,
+  ) {
+    return this.adminAuthService.removeStaffAdmin({
+      ownerAdminId: req.adminAuth!.adminId,
+      targetAdminId,
+    })
+  }
+
   @Get('sessions')
   @SkipThrottle()
   @RequireAdminPermissions(ADMIN_PERMISSIONS.ADMINS_MANAGE)

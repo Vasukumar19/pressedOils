@@ -6,6 +6,7 @@ import { ADMIN_PERMISSIONS } from '@pressedoils/shared'
 import { AlertTriangle, CheckCircle2, Plus } from 'lucide-react'
 import { AdminShell, type AdminShellContext } from '@/components/admin/admin-shell'
 import { adminApi, type AdminProductListItem, hasPerm } from '@/lib/admin-api'
+import { notifyAdminError, pushAdminAlert } from '@/lib/form-validation'
 
 function ProductsListContent({ ctx }: { ctx: AdminShellContext }) {
   const [items, setItems] = useState<AdminProductListItem[]>([])
@@ -55,9 +56,10 @@ function ProductsListContent({ ctx }: { ctx: AdminShellContext }) {
       setDescription('')
       setBestFor('')
       setOriginRegion('')
+      pushAdminAlert({ kind: 'success', title: 'Draft product created' })
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create draft product')
+      notifyAdminError(err, 'Failed to create draft product', setError)
     } finally {
       setSaving(false)
     }
